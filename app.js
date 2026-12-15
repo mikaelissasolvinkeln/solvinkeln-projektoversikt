@@ -3,7 +3,7 @@
 // webbläsaren eller Vercels cache en stund servera en gammal index.html ihop
 // med ny app.js (eller tvärtom) - då saknas element och inget fungerar.
 // Skiljer sig stämplarna åt laddas sidan om en gång med cache-brytande adress.
-const APP_BUILD = '20261126151349';
+const APP_BUILD = '20261215132207';
 (function checkAppBuild(){
   const meta = document.querySelector('meta[name="app-build"]');
   const htmlBuild = meta ? meta.getAttribute('content') : null;
@@ -365,6 +365,10 @@ function normalizeApartment(apt){
   if(typeof apt.besiktning.bokatBesiktningsman !== 'boolean') apt.besiktning.bokatBesiktningsman = false;
   if(typeof apt.besiktning.meddelatEntreprenor !== 'boolean') apt.besiktning.meddelatEntreprenor = false;
   if(typeof apt.besiktning.bokatStad !== 'boolean') apt.besiktning.bokatStad = false;
+  // Klockslag för besiktning och tillträde samt utskick av informationsbladet "Inför ert tillträde".
+  if(typeof apt.besiktning.tid !== 'string') apt.besiktning.tid = '';
+  if(typeof apt.tilltradeTid !== 'string') apt.tilltradeTid = '';
+  if(!apt.infoblad || typeof apt.infoblad !== 'object') apt.infoblad = { skickat: '', av: '' };
   if(typeof apt.kommentar !== 'string') apt.kommentar = '';
   if(typeof apt.kommentarInflyttning !== 'string') apt.kommentarInflyttning = '';
   if(!Array.isArray(apt.besiktningsprotokoll)) apt.besiktningsprotokoll = [];
@@ -11822,7 +11826,7 @@ function renderInflyttningsinfo(){
     const besiktningSpan = document.createElement('span');
     besiktningSpan.className = 'editable';
     besiktningSpan.style.cursor = 'pointer';
-    besiktningSpan.textContent = apt.besiktning.date || '—';
+    besiktningSpan.textContent = apt.besiktning.date ? apt.besiktning.date + (apt.besiktning.tid ? ' kl. ' + apt.besiktning.tid : '') : '—';
     besiktningSpan.onclick = () => openBesiktningModal(apt);
     besiktningTd.appendChild(besiktningSpan);
     tr.appendChild(besiktningTd);
@@ -11867,11 +11871,39 @@ function renderInflyttningsinfo(){
     }
     tr.appendChild(bekTd);
 
+    // Informationsbladet "Inför ert tillträde" till kunden.
+    const ibTd = document.createElement('td');
+    ibTd.style.textAlign = 'left';
+    const ibBtn = document.createElement('button');
+    ibBtn.type = 'button'; ibBtn.className = 'tv-knapp'; ibBtn.textContent = 'Öppna';
+    ibBtn.title = 'Informationsblad till kunden: Inför ert tillträde';
+    ibBtn.onclick = () => infobladAptPopup(apt.id);
+    ibTd.appendChild(ibBtn);
+    const ibStatus = infobladStatusText(apt);
+    if(ibStatus){
+      const st = document.createElement('div');
+      st.style.cssText = 'font-size:10.5px; color:var(--ink-soft); margin-top:3px;';
+      st.textContent = ibStatus + (infobladAktuell(apt) ? '' : ' · uppgifter ändrade');
+      ibTd.appendChild(st);
+    }
+    tr.appendChild(ibTd);
+
     tr.appendChild(makeKommentarCell(apt, 'kommentarInflyttning'));
 
     body.appendChild(tr);
   });
+  infobladForbered();
 }
+// Läser in mallen och de skapade kundlänkarna en gång per projekt, så att tabellen kan visa status.
+function infobladForbered(){
+  const pid = activeProjectId;
+  if(!pid || infobladForbered.pid === pid) return;
+  infobladForbered.pid = pid;
+  Promise.all([infobladRaderLas(pid), infobladMallLas(pid)])
+    .then(() => { if(activeProjectId === pid && screen === 'project' && projectSubView === 'inflyttningsinfo') renderInflyttningsinfo(); })
+    .catch(() => { infobladForbered.pid = null; });
+}
+(function(){ const b = document.getElementById('infobladMallBtn'); if(b) b.onclick = () => infobladMallPopup(); })();
 
 function renderTable(){
   const table = document.getElementById('aptTable');
@@ -17982,6 +18014,349 @@ function avstDelVisa(){
   if(delar) delar.addEventListener('click', e => { const b = e.target.closest('[data-avst-del]'); if(b){ avstDel = b.dataset.avstDel; avstDelVisa(); } });
 })();
 
+// ---------- Informationsblad till kund: "Inför ert tillträde" ----------
+// Ett blad per bostad som kunden öppnar via ?info=<share_id> utan inloggning och kan skriva ut.
+// Mallen (texter och belopp) sparas per projekt i kv_store, nyckel infoblad:<projektid>.
+// Besiktning, tillträde och anläggnings-ID hämtas från bostaden. Klockslagen sparas på bostaden
+// (apt.besiktning.tid och apt.tilltradeTid). Kundens sida är en ögonblicksbild i tabellen
+// tillval_offert (typ 'infoblad', id infoblad-<projektid>-<bostadsid>), samma länkskydd som tillvalen.
+// Så skrivs texten i en rad: tom rad = nytt stycke, "- " = punkt, "Etikett | värde" = rad med värdet
+// i fetstil, **text** = fetstil. {besiktning}, {tilltrade} och {anlaggningsid} fylls i per bostad.
+const INFOBLAD_SAKNAS = '[Kompletteras]';
+const INFOBLAD_STD = {
+  valkommen: 'Varmt välkomna till ert nya hem!',
+  inledning: 'Här har vi samlat viktig och praktisk information som är bra att känna till inför ert tillträde och den första tiden i er nya bostad.',
+  sektioner: [
+    { rubrik: 'Besiktning och tillträde', rader: [
+      { rubrik: 'Besiktning', text: 'Besiktningen utförs av en oberoende besiktningsman. Vi ser gärna att ni närvarar vid besiktningen för att få en genomgång av bostaden, möjlighet att ställa frågor och framföra eventuella synpunkter.\n\nDatum och tid | {besiktning}' },
+      { rubrik: 'Tillträde', text: 'Datum och tid | {tilltrade}' },
+      { rubrik: 'Nycklar', text: 'I samband med tillträdet får ni följande nycklar, som ni kvitterar ut på plats:\n\n- 3 nycklar till entrédörren\n- 3 nycklar till förrådet (Tilldelas när förråden är klara)\n- 2 nycklar till postboxen' },
+      { rubrik: 'Åtgärder efter besiktning', text: 'Entreprenören har två månader på sig att åtgärda besiktningsanmärkningarna, räknat från det att den sista besiktningen i entreprenaden har genomförts.\n\nVår ambition är givetvis att åtgärda anmärkningarna så snart som möjligt. Behöver vi tillträde till er bostad kontaktar vi er för tidsbokning.' }
+    ] },
+    { rubrik: 'Avtal och avgifter', rader: [
+      { rubrik: 'El', text: 'Inför tillträdet behöver ni teckna både ett elnätsavtal och ett elhandelsavtal. Avtalen ska gälla från och med ert tillträdesdatum.\n\n- **Elnätsavtal** – tecknas med Vattenfall, som äger elnätet i området.\n- **Elhandelsavtal** – tecknas med valfri elleverantör utifrån era önskemål och behov.\n\nAnläggnings-ID | {anlaggningsid}\nOmrådes-ID | HDG' },
+      { rubrik: 'Fiber och internet', text: 'Fiber via OBENET med en kapacitet på 10 000/10 000 Mbit/s finns installerat i er bostad. Inför tillträdet behöver ni skaffa en router som klarar den hastighet ni vill använda.\n\nNi kommer att få kontaktuppgifter till OBENET, som hjälper er med installation och uppstart.\n\nKostnaden för fiber är 250 kr/månad och läggs på er månadsavi.' },
+      { rubrik: 'Försäkring', text: 'Ni ordnar själva en hemförsäkring som gäller från och med tillträdesdagen. Önskar ni bostadsrättstillägg lägger ni själva till det i er försäkring.\n\nBostadsrättsföreningen har en egen försäkring – mer om den kan ni läsa i separat bilaga.' },
+      { rubrik: 'Vattenförbrukning', text: 'Vatten debiteras inledningsvis enligt en schablonavgift på er månadsavi:\n\nParhus | ca 557 kr/månad\nAttefallshus | ca 455 kr/månad\n\nEn avstämning görs därefter med jämna mellanrum utifrån er faktiska vattenförbrukning. Har ni förbrukat mindre vatten än beräknat återbetalas mellanskillnaden. Har ni förbrukat mer debiteras ni mellanskillnaden.' },
+      { rubrik: 'Månadsavier', text: 'Bolevo ansvarar för föreningens ekonomiska förvaltning och hanteringen av era månadsavier. Vill ni få avierna digitalt via Kivra kontaktar ni forvaltning@bolevo.se.' }
+    ] },
+    { rubrik: 'Er bostad', rader: [
+      { rubrik: 'Parkering', text: 'Ni får tillgång till en parkeringskarta där ni ser vilka parkeringsplatser som tillhör er bostad.\n\n- **Parhus** – två parkeringsplatser, varav en med laddstolpe.\n- **Attefallshus** – en parkeringsplats med laddstolpe.' },
+      { rubrik: 'Laddstolpe', text: 'För att aktivera och komma igång med er laddstolpe kontaktar ni Elcures på [Kompletteras].' },
+      { rubrik: 'Förråd', text: 'Alla bostäder får tillgång till ett eget förråd. Förråden färdigställs så snart väderförhållandena tillåter.' },
+      { rubrik: 'Sophantering', text: 'Sopkärlen ställs ut längs vägen på fredagar under jämna veckor. Följ SRV:s anvisningar för hur kärlen ska placeras – se ”Så ställer du kärlen” på SRV Återvinnings webbplats.\n\nNi ansvarar själva för att hålla er uppdaterade om och följa SRV:s gällande krav och anvisningar för avfallssortering.\n\nBefintliga sopkärl ersätts inom kort med nya kärl som är anpassade för de nya sorteringskraven.' },
+      { rubrik: 'Värmepump och uppvärmning', text: '[Kompletteras] Värmepumpens funktion, inställningar, skötsel och underhåll. Länk till var ni köper filter med rätt serienummer. Uppvärmningsprocessen och hur golvvärmen fungerar.' },
+      { rubrik: 'Eget ansvar och underhåll', text: 'Som boende ansvarar ni för löpande skötsel, normalt underhåll och enklare justeringar i bostaden. Det kan till exempel vara justering av dörrar till följd av förändringar i temperatur och luftfuktighet, rengöring av filter samt inställningar av värmepump och övrig utrustning.\n\nVi ber er därför att i första hand ta del av bruksanvisningar och skötselinstruktioner innan ni gör en felanmälan.' }
+    ] },
+    { rubrik: 'Felanmälan och garantier', rader: [
+      { rubrik: 'Felanmälan', text: 'Eventuella fel och brister i er bostad anmäler ni via boendeportalen. Det är viktigt att skilja på akuta ärenden, garantiärenden och sådant som kan avvakta till tvåårsbesiktningen.' },
+      { rubrik: 'Akuta ärenden', markerad: true, text: '- Pågående vattenläckage\n- Totalt bortfall av värme vid kall väderlek\n- Avloppsstopp med risk för översvämning\n\nVid akuta ärenden ringer ni:\n\nRebecka | [Kompletteras]\nAshur | [Kompletteras]' },
+      { rubrik: 'Tvåårsbesiktningen', text: 'Exempel på ärenden som normalt kan avvakta till tvåårsbesiktningen:\n\n- Mindre sprickor till följd av naturliga rörelser i byggnaden\n- Mindre sprickor i fogar\n- Mindre kosmetiska anmärkningar som uppstått efter tillträdet' },
+      { rubrik: 'Naturliga rörelser i nyproducerade bostäder', text: 'En nyproducerad bostad behöver tid för att sätta sig och anpassa sig till variationer i temperatur och luftfuktighet. Det är därför naturligt att mindre sprickor och andra förändringar kan uppstå under de första åren. Dessa anmärkningar hanteras normalt vid tvåårsbesiktningen, där en oberoende besiktningsman bedömer vilka åtgärder som ska utföras.' },
+      { rubrik: 'Eventuell debitering vid felanmälan', text: 'Om det vid ett teknikerbesök visar sig att det anmälda felet beror på felaktigt handhavande, bristande underhåll eller felaktiga inställningar – och inte på ett garanti- eller entreprenadfel – kan ni som boende komma att debiteras för besöket och eventuellt utfört arbete.' },
+      { rubrik: 'Garantier', text: 'Till bostaden hör ett antal garantier för såväl entreprenaden som installerade produkter.\n\n[Kompletteras] Garantilista, garantitider och kontaktuppgifter till respektive leverantör.' }
+    ] },
+    { rubrik: 'Området och föreningen', rader: [
+      { rubrik: 'Pågående byggnation', text: 'Byggnationen i området kommer att fortgå till efter sommaren 2027. Under perioden förekommer byggtrafik, buller och andra störningar kopplade till byggnationen.\n\nVi har förståelse för att detta stundtals kan upplevas som påfrestande och tackar för ert tålamod och er förståelse medan vi färdigställer området.\n\nVi vill också påminna om att man, även om man är nyfiken, inte får gå in i hus som inte är färdigställda utan sällskap av någon från bygget.' },
+      { rubrik: 'Trädgård och utvändiga arbeten', text: 'Trädgårdar och återstående utvändiga arbeten färdigställs när väder- och markförhållandena tillåter.' },
+      { rubrik: 'Interimsstyrelse', text: 'Under föreningens uppstarts- och byggperiod leds föreningen av en interimsstyrelse som ansvarar för föreningens förvaltning och gemensamma angelägenheter. Ansvaret lämnas senare över till en styrelse bestående av föreningens medlemmar.' },
+      { rubrik: 'Dialoggrupp', text: 'Inför styrelseövertagandet bildas en dialoggrupp med intresserade medlemmar. Syftet är att skapa delaktighet, lyfta gemensamma frågor och förbereda inför överlämningen. Dialoggruppen har ingen beslutanderätt.\n\nMer information kommer när det närmar sig.' }
+    ] }
+  ],
+  avslutning: 'Vi hoppas att ni kommer att trivas i ert nya hem och ser fram emot att välkomna er till området!',
+  signatur: 'Med vänliga hälsningar,\n**Solvinkeln Fastigheter AB**'
+};
+let infobladMallCache = { pid: null, mall: null, sparad: false };
+let infobladRader = { pid: null, rader: [] };
+function infobladKey(pid){ return 'infoblad:' + pid; }
+function infobladNorm(m, projektNamn){
+  m = m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  ['forening', 'valkommen', 'inledning', 'avslutning', 'signatur'].forEach(f => { if(typeof m[f] !== 'string') m[f] = ''; });
+  if(!m.forening) m.forening = projektNamn || '';
+  if(!Array.isArray(m.sektioner)) m.sektioner = [];
+  m.sektioner = m.sektioner.filter(s => s && typeof s === 'object').map(s => ({ rubrik: String(s.rubrik || ''), rader: (Array.isArray(s.rader) ? s.rader : []).filter(r => r && typeof r === 'object').map(r => ({ rubrik: String(r.rubrik || ''), text: String(r.text || ''), markerad: !!r.markerad })) }));
+  return m;
+}
+function infobladStdMall(projektNamn){ return infobladNorm(JSON.parse(JSON.stringify(INFOBLAD_STD)), projektNamn); }
+// Läser projektets mall. Finns ingen sparad mall används standardtexten. Läsfel kastas vidare,
+// så att standardtexten aldrig kan sparas över en riktig mall av misstag.
+async function infobladMallLas(pid, tvinga){
+  if(!tvinga && infobladMallCache.pid === pid && infobladMallCache.mall) return infobladMallCache;
+  const p = projects.find(x => x.id === pid);
+  const res = await window.storage.get(infobladKey(pid), true);
+  const sparad = !!(res && res.value);
+  infobladMallCache = { pid, sparad, mall: sparad ? infobladNorm(JSON.parse(res.value), p ? p.name : '') : infobladStdMall(p ? p.name : '') };
+  return infobladMallCache;
+}
+async function infobladRaderLas(pid, tvinga){
+  if(!tvinga && infobladRader.pid === pid) return infobladRader.rader;
+  const alla = await DB.listTillvalOfferter(pid);
+  infobladRader = { pid, rader: (alla || []).filter(o => o.typ === 'infoblad') };
+  return infobladRader.rader;
+}
+function infobladRad(aptId){ return infobladRader.pid === activeProjectId ? infobladRader.rader.find(o => o.apt_id === aptId) || null : null; }
+function infobladLank(rad){ return publikBas() + '?info=' + rad.share_id; }
+function ibDatumTid(datum, tid){
+  if(!datum) return '';
+  const x = new Date(String(datum) + 'T12:00:00');
+  const d = isNaN(x) ? String(datum) : x.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return d + (tid ? ' kl. ' + tid : '');
+}
+function ibFyll(text, v){ return String(text || '').replace(/\{(besiktning|tilltrade|anlaggningsid|forening|lgh|adress)\}/g, (m, k) => String(v[k] || '').trim() || INFOBLAD_SAKNAS); }
+function ibInline(s){
+  return escapeHtml(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[Kompletteras\]/g, '<span class="ib-saknas">[Kompletteras]</span>').replace(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, '<a href="mailto:$1">$1</a>');
+}
+function ibTextHtml(text){
+  const punkt = r => /^[-•]\s+/.test(r), par = r => !punkt(r) && r.indexOf(' | ') > 0;
+  return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => {
+    const rader = b.split('\n').map(r => r.trim()).filter(Boolean);
+    let h = '', i = 0;
+    while(i < rader.length){
+      if(punkt(rader[i])){ let li = ''; while(i < rader.length && punkt(rader[i])){ li += '<li>' + ibInline(rader[i].replace(/^[-•]\s+/, '')) + '</li>'; i++; } h += '<ul>' + li + '</ul>'; }
+      else if(par(rader[i])){ let kv = ''; while(i < rader.length && par(rader[i])){ const k = rader[i].indexOf(' | '); kv += '<div class="ib-kv"><span>' + ibInline(rader[i].slice(0, k)) + '</span><b>' + ibInline(rader[i].slice(k + 3)) + '</b></div>'; i++; } h += '<div class="ib-kvs">' + kv + '</div>'; }
+      else { const del = []; while(i < rader.length && !punkt(rader[i]) && !par(rader[i])){ del.push(rader[i]); i++; } h += '<p' + (del[0].indexOf(INFOBLAD_SAKNAS) === 0 ? ' class="ib-saknas"' : '') + '>' + del.map(ibInline).join('<br>') + '</p>'; }
+    }
+    return h;
+  }).join('');
+}
+// Bladets innehåll för en bostad: mallen med bostadens uppgifter ifyllda.
+function infobladData(apt, mall){
+  const p = projects.find(x => x.id === activeProjectId) || { name: '' };
+  const v = { besiktning: ibDatumTid(apt.besiktning && apt.besiktning.date, apt.besiktning && apt.besiktning.tid), tilltrade: ibDatumTid(effectiveInflyttningDate(apt), apt.tilltradeTid), anlaggningsid: apt.anlaggningsid, forening: mall.forening || p.name, lgh: apt.lgh, adress: apt.address };
+  const f = t => ibFyll(t, v);
+  return { projektNamn: p.name, forening: v.forening, lgh: apt.lgh || '', adress: apt.address || '', valkommen: f(mall.valkommen), inledning: f(mall.inledning),
+    sektioner: mall.sektioner.map(s => ({ rubrik: s.rubrik, rader: s.rader.map(r => ({ rubrik: r.rubrik, text: f(r.text), markerad: !!r.markerad })) })), avslutning: f(mall.avslutning), signatur: f(mall.signatur) };
+}
+function ibKarna(d){ return JSON.stringify([d.forening, d.lgh, d.adress, d.valkommen, d.inledning, d.sektioner, d.avslutning, d.signatur]); }
+function ibAntalSaknas(d){ return (ibKarna(d).match(/\[Kompletteras\]/g) || []).length; }
+function infobladHtml(d, opts){
+  const logga = tvLogga();
+  const bild = logga ? '<img src="' + logga + '" alt="Solvinkeln Fastigheter">' : '<div class="tvo-marke">Solvinkeln Fastigheter</div>';
+  const bostad = [d.lgh ? 'Nr ' + d.lgh : '', d.adress].filter(Boolean).join(' · ');
+  let h = '<div class="tvo-blad ib-blad"><div class="ib-band"><div><div class="ib-eyebrow">' + escapeHtml(d.forening || '') + '</div><h1>Inför ert tillträde</h1><div class="ib-under">Viktig och praktisk information om ert nya hem</div></div>' + bild + '</div><div class="tvo-inne">';
+  if(d.valkommen) h += '<div class="ib-valkommen">' + escapeHtml(d.valkommen) + '</div>';
+  h += '<div class="ib-inledning">' + ibTextHtml(d.inledning) + '</div>';
+  if(bostad) h += '<div class="ib-bostad"><span>Er bostad</span><b>' + escapeHtml(bostad) + '</b></div>';
+  (d.sektioner || []).forEach((s, i) => {
+    h += '<section class="ib-sektion"><h2><span>' + (i + 1) + '</span>' + escapeHtml(s.rubrik || '') + '</h2>' +
+      (s.rader || []).map(r => '<div class="ib-rad' + (r.markerad ? ' ib-markerad' : '') + '"><div class="ib-etikett">' + escapeHtml(r.rubrik || '') + '</div><div class="ib-text">' + ibTextHtml(r.text) + '</div></div>').join('') + '</section>';
+  });
+  if(!opts || !opts.utanKnapp) h += '<div class="tvo-knappar tvo-ejprint" style="margin-top:28px;"><button type="button" class="tvo-sekundar" data-ib-skrivut>Skriv ut eller spara som PDF</button></div>';
+  h += '</div><div class="ib-slut"><div><div class="ib-slutrubrik">' + escapeHtml(d.avslutning || '') + '</div><div class="ib-signatur">' + ibTextHtml(d.signatur) + '</div></div>' + bild + '</div>';
+  return h + '</div>';
+}
+// Skapar eller uppdaterar kundens sida för en bostad.
+async function infobladPublicera(apt){
+  const pid = activeProjectId;
+  const mall = (await infobladMallLas(pid)).mall;
+  await infobladRaderLas(pid);
+  const data = Object.assign(infobladData(apt, mall), { publicerad: new Date().toISOString(), av: myName || '' });
+  let rad = infobladRad(apt.id);
+  if(rad){ await DB.updateTillvalOffert(rad.id, { data, status: 'skickad' }); rad.data = data; rad.status = 'skickad'; }
+  else {
+    const ny = { id: 'infoblad-' + pid + '-' + apt.id, share_id: uid() + uid() + uid(), typ: 'infoblad', project_id: pid, apt_id: apt.id, status: 'skickad', created_by_name: myName || '', data };
+    rad = (await DB.insertTillvalOffert(ny)) || ny;
+    infobladRader.rader.push(rad);
+  }
+  return rad;
+}
+function ibEpost(apt){
+  const ok = e => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e);
+  return [apt.sald && apt.sald.buyer1 && apt.sald.buyer1.email, apt.sald && apt.sald.buyer2 && apt.sald.buyer2.email].map(e => String(e || '').trim()).filter(ok).filter((e, i, a) => a.indexOf(e) === i);
+}
+// Status i tabellen Inflyttningsinformation.
+function infobladStatusText(apt){
+  const rad = infobladRad(apt.id);
+  if(apt.infoblad && apt.infoblad.skickat) return 'Skickat ' + apt.infoblad.skickat;
+  return rad ? 'Länk skapad' : '';
+}
+function infobladAktuell(apt){
+  const rad = infobladRad(apt.id);
+  if(!rad || !infobladMallCache.mall || infobladMallCache.pid !== activeProjectId) return true;
+  return ibKarna(rad.data || {}) === ibKarna(infobladData(apt, infobladMallCache.mall));
+}
+// Bladet för en bostad: klockslag och anläggnings-ID, förhandsvisning och utskick.
+async function infobladAptPopup(aptId){
+  const apt = apartments.find(a => a.id === aptId); if(!apt) return;
+  const pid = activeProjectId;
+  const pop = ekoPopup({ title: 'Informationsblad till kund', sub: 'Nr ' + (apt.lgh || '—') + (apt.address ? ' · ' + apt.address : '') + (tvKopare(apt) ? ' · ' + tvKopare(apt) : ''), maxWidth: 920 });
+  pop.body.style.maxHeight = '68vh';
+  pop.body.innerHTML = '<p class="tv-info">Läser in…</p>';
+  let mall;
+  try{ mall = (await infobladMallLas(pid)).mall; await infobladRaderLas(pid); }
+  catch(e){ pop.body.innerHTML = '<p class="mk-fel">Kunde inte läsa in bladet. Stäng och försök igen.</p>'; showDebugError('Kunde inte läsa informationsbladet', e); return; }
+  if(!pop.overlay.isConnected || activeProjectId !== pid) return;
+  const besDatum = apt.besiktning.date, tillDatum = effectiveInflyttningDate(apt);
+  const epost = ibEpost(apt);
+  pop.body.innerHTML = '<div class="ib-falt">' +
+    '<label><span>Besiktning</span><div class="ib-datum">' + (besDatum ? escapeHtml(ibDatumTid(besDatum)) : '<i>Inget datum i checklistan</i>') + '</div><input type="time" class="tv-val" data-ib-f="bestid" value="' + tvAttr(apt.besiktning.tid || '') + '"><em>Datumet kommer från checklistan. Klockslaget fyller du i här.</em></label>' +
+    '<label><span>Tillträde</span><div class="ib-datum">' + (tillDatum ? escapeHtml(ibDatumTid(tillDatum)) : '<i>Inget datum i checklistan</i>') + '</div><input type="time" class="tv-val" data-ib-f="tilltid" value="' + tvAttr(apt.tilltradeTid || '') + '"><em>Inflyttningsdatumet från checklistan.</em></label>' +
+    '<label><span>Anläggnings-ID</span><div class="ib-datum">&nbsp;</div><input type="text" class="tv-val" data-ib-f="anl" maxlength="40" value="' + tvAttr(apt.anlaggningsid || '') + '"><em>Samma fält som under Medlemsinformation.</em></label></div>' +
+    '<div class="ib-status" data-ib-status></div><div class="tvo tvo-inbaddad" data-ib-visa></div>';
+  const status = pop.body.querySelector('[data-ib-status]'), visa = pop.body.querySelector('[data-ib-visa]');
+  const rita = () => {
+    const d = infobladData(apt, mall), rad = infobladRad(apt.id), n = ibAntalSaknas(d);
+    visa.innerHTML = infobladHtml(d, { utanKnapp: true });
+    let h = '<div><b>Skickas till:</b> ' + (epost.length ? escapeHtml(epost.join(', ')) : '<span style="color:var(--danger);">Köparen saknar e-postadress. Lägg in den under Såld i checklistan.</span>') + '</div>';
+    if(n) h += '<div style="color:var(--danger);">' + n + (n === 1 ? ' ställe' : ' ställen') + ' i bladet är inte ifyllda och visas som [Kompletteras].</div>';
+    h += '<div>' + (rad ? 'Kundlänk skapad ' + escapeHtml(tvDatum((rad.data && rad.data.publicerad) || rad.updated_at || rad.created_at)) + (infobladAktuell(apt) ? '.' : '. Uppgifterna har ändrats sedan dess. Länken uppdateras när du öppnar, kopierar eller skickar.') : 'Ingen kundlänk är skapad än.') +
+      (apt.infoblad && apt.infoblad.skickat ? ' Markerat som skickat ' + escapeHtml(apt.infoblad.skickat) + (apt.infoblad.av ? ' av ' + escapeHtml(apt.infoblad.av) : '') + '. <a href="#" data-ib-angra>Ångra</a>' : '') + '</div>';
+    status.innerHTML = h;
+    const an = status.querySelector('[data-ib-angra]'); if(an) an.onclick = async e => { e.preventDefault(); apt.infoblad = { skickat: '', av: '' }; rita(); renderInflyttningsinfo(); await persistApartments(); };
+  };
+  rita();
+  pop.body.querySelectorAll('[data-ib-f]').forEach(el => { el.onchange = async () => {
+    const v = el.value.trim();
+    if(el.dataset.ibF === 'bestid') apt.besiktning.tid = v; else if(el.dataset.ibF === 'tilltid') apt.tilltradeTid = v; else apt.anlaggningsid = v;
+    rita(); renderInflyttningsinfo(); await persistApartments();
+  }; });
+  const knapp = (text, fn, primar) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; if(primar) b.style.cssText = 'background:var(--ink); color:#fff;'; b.onclick = async () => { b.disabled = true; try{ await fn(); }catch(e){ showDebugError('Kunde inte skapa kundlänken', e); showToast('Det gick inte, försök igen'); } b.disabled = false; }; pop.actions.appendChild(b); return b; };
+  const stang = pop.actions.querySelector('button'); stang.style.cssText = '';
+  const mallBtn = document.createElement('button'); mallBtn.type = 'button'; mallBtn.textContent = 'Ändra texter och belopp'; mallBtn.style.cssText = 'margin-right:auto;'; mallBtn.onclick = () => infobladMallPopup(apt.id);
+  pop.actions.insertBefore(mallBtn, stang);
+  knapp('Kopiera länk', async () => { const rad = await infobladPublicera(apt); rita(); renderInflyttningsinfo(); try{ await navigator.clipboard.writeText(infobladLank(rad)); showToast('Länken kopierad'); }catch(e){ prompt('Kopiera länken:', infobladLank(rad)); } });
+  const oppna = knapp('Öppna och skriv ut', async () => {});
+  // Fönstret öppnas direkt vid klicket, annars stoppas det av webbläsarens popup-skydd.
+  oppna.onclick = async () => { const w = window.open('', '_blank'); oppna.disabled = true; try{ const rad = await infobladPublicera(apt); rita(); renderInflyttningsinfo(); if(w) w.location = infobladLank(rad); else showToast('Tillåt popup-fönster för att öppna bladet'); }catch(e){ if(w) w.close(); showDebugError('Kunde inte skapa kundlänken', e); showToast('Det gick inte, försök igen'); } oppna.disabled = false; };
+  knapp('Skicka med e-post', async () => {
+    if(!epost.length && !confirm('Köparen saknar e-postadress. Öppna ett tomt mejl ändå?')) return;
+    const rad = await infobladPublicera(apt);
+    const d = rad.data, fornamn = [apt.sald.buyer1 && apt.sald.buyer1.name, apt.sald.buyer2 && apt.sald.buyer2.name].map(nm => String(nm || '').trim().split(/\s+/)[0]).filter(Boolean).join(' och ');
+    const amne = 'Inför ert tillträde – ' + (d.forening || d.projektNamn || '') + (apt.address ? ', ' + apt.address : '');
+    const text = 'Hej' + (fornamn ? ' ' + fornamn : '') + ',\n\nSnart är det dags för tillträde. I informationsbladet har vi samlat det ni behöver veta om besiktning, tillträde, avtal och er nya bostad.\n\nÖppna informationsbladet här:\n' + infobladLank(rad) + '\n\n' +
+      (besDatum ? 'Besiktning: ' + ibDatumTid(besDatum, apt.besiktning.tid) + '\n' : '') + (tillDatum ? 'Tillträde: ' + ibDatumTid(tillDatum, apt.tilltradeTid) + '\n' : '') +
+      '\nHör av er om ni har frågor.\n\nMed vänliga hälsningar\n' + (myName ? myName + '\n' : '') + 'Solvinkeln Fastigheter AB';
+    apt.infoblad = { skickat: new Date().toLocaleDateString('sv-SE'), av: myName || '' };
+    rita(); renderInflyttningsinfo(); persistApartments();
+    const a = document.createElement('a'); a.href = 'mailto:' + epost.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(amne) + '&body=' + encodeURIComponent(text); a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+  }, true);
+}
+// Mallen för projektet: texter och belopp. efterAptId = bostad vars blad öppnas igen efter Spara.
+async function infobladMallPopup(efterAptId){
+  const pid = activeProjectId, p = projects.find(x => x.id === pid); if(!p) return;
+  const pop = ekoPopup({ title: 'Informationsblad: texter och belopp', sub: 'Mallen gäller alla bostäder i ' + p.name + '. Datum, klockslag och anläggnings-ID fylls i per bostad.', maxWidth: 940 });
+  pop.body.style.maxHeight = '66vh';
+  pop.body.innerHTML = '<p class="tv-info">Läser in…</p>';
+  let mall, sparad;
+  try{ const r = await infobladMallLas(pid, true); mall = JSON.parse(JSON.stringify(r.mall)); sparad = r.sparad; }
+  catch(e){ pop.body.innerHTML = '<p class="mk-fel">Kunde inte läsa mallen. Stäng och försök igen.</p>'; showDebugError('Kunde inte läsa mallen för informationsbladet', e); return; }
+  if(!pop.overlay.isConnected) return;
+  let forhands = false;
+  const rader = t => Math.min(14, Math.max(2, String(t || '').split('\n').reduce((s, r) => s + 1 + Math.floor(r.length / 85), 0)));
+  const las = () => {
+    if(forhands) return;
+    pop.body.querySelectorAll('[data-ib]').forEach(el => { mall[el.dataset.ib] = el.value.trim(); });
+    pop.body.querySelectorAll('.ib-sek').forEach(sek => {
+      const s = mall.sektioner[+sek.dataset.s]; if(!s) return;
+      s.rubrik = sek.querySelector('[data-ib-srubrik]').value.trim();
+      sek.querySelectorAll('.ib-redrad').forEach(el => { const r = s.rader[+el.dataset.r]; if(!r) return; r.rubrik = el.querySelector('[data-ib-rrubrik]').value.trim(); r.text = el.querySelector('[data-ib-rtext]').value.replace(/\s+$/, ''); r.markerad = el.querySelector('[data-ib-rmark]').checked; });
+    });
+  };
+  const rita = () => {
+    if(forhands){
+      const apt = (efterAptId && apartments.find(a => a.id === efterAptId)) || apartments[0] || normalizeApartment(newApartment({}));
+      pop.body.innerHTML = '<p class="tv-liten" style="margin:0 0 8px;">Förhandsvisning med uppgifter från ' + (apt.lgh ? 'nr ' + escapeHtml(apt.lgh) : 'en tom bostad') + '.</p><div class="tvo tvo-inbaddad">' + infobladHtml(infobladData(apt, mall), { utanKnapp: true }) + '</div>';
+      return;
+    }
+    let h = (sparad ? '' : '<div class="ib-hjalp" style="border-color:var(--amber, #C98A2B);">Projektet har ingen sparad mall än. Standardtexten visas. Gå igenom den och klicka Spara.</div>') +
+      '<div class="ib-hjalp"><b>Så skriver du.</b> Tom rad ger nytt stycke. En rad som börjar med "- " blir en punkt. "Etikett | värde" blir en rad med värdet i fetstil, till exempel "Parhus | ca 557 kr/månad". **text** blir fetstil. {besiktning}, {tilltrade} och {anlaggningsid} fylls i per bostad. Det som står som [Kompletteras] behöver du skriva in.</div>' +
+      '<label class="tv-etikett" style="margin-top:0;">Föreningens namn (står överst)</label><input type="text" class="tv-val" data-ib="forening" style="width:100%;" maxlength="120" value="' + tvAttr(mall.forening) + '">' +
+      '<label class="tv-etikett">Välkomstrubrik</label><input type="text" class="tv-val" data-ib="valkommen" style="width:100%;" maxlength="160" value="' + tvAttr(mall.valkommen) + '">' +
+      '<label class="tv-etikett">Inledning</label><textarea class="tv-text" data-ib="inledning" rows="' + rader(mall.inledning) + '">' + escapeHtml(mall.inledning) + '</textarea>';
+    mall.sektioner.forEach((s, si) => {
+      h += '<div class="ib-sek" data-s="' + si + '"><div class="ib-sekhuvud"><span>' + (si + 1) + '</span><input type="text" class="tv-val" data-ib-srubrik maxlength="120" placeholder="Avsnittets rubrik" value="' + tvAttr(s.rubrik) + '"><button type="button" class="tv-knapp" data-ib-gor="sbort">Ta bort avsnitt</button></div>';
+      s.rader.forEach((r, ri) => {
+        h += '<div class="ib-redrad" data-r="' + ri + '"><input type="text" class="tv-val" data-ib-rrubrik maxlength="120" placeholder="Rubrik" value="' + tvAttr(r.rubrik) + '"><textarea class="tv-text" data-ib-rtext rows="' + rader(r.text) + '">' + escapeHtml(r.text) + '</textarea>' +
+          '<div class="ib-radval"><div><button type="button" class="avst-knapp" data-ib-gor="rupp" title="Flytta upp">↑</button><button type="button" class="avst-knapp" data-ib-gor="rner" title="Flytta ner">↓</button><button type="button" class="avst-knapp" data-ib-gor="rbort" title="Ta bort raden">✕</button></div><label title="Raden får en grå bakgrund, som Akuta ärenden"><input type="checkbox" data-ib-rmark' + (r.markerad ? ' checked' : '') + '> Bakgrund</label></div></div>';
+      });
+      h += '<button type="button" class="tv-knapp" data-ib-gor="rny" style="margin-top:8px;">+ Lägg till rad</button></div>';
+    });
+    h += '<button type="button" class="tv-knapp" data-ib-gor="sny" style="margin-top:12px;">+ Lägg till avsnitt</button>' +
+      '<label class="tv-etikett">Avslutning (i det gröna fältet längst ner)</label><textarea class="tv-text" data-ib="avslutning" rows="2">' + escapeHtml(mall.avslutning) + '</textarea>' +
+      '<label class="tv-etikett">Underskrift</label><textarea class="tv-text" data-ib="signatur" rows="2">' + escapeHtml(mall.signatur) + '</textarea><div class="mk-fel"></div>';
+    pop.body.innerHTML = h;
+  };
+  rita();
+  pop.body.addEventListener('click', e => {
+    const b = e.target.closest('[data-ib-gor]'); if(!b) return;
+    const sek = b.closest('.ib-sek'), rad = b.closest('.ib-redrad'), si = sek ? +sek.dataset.s : -1, ri = rad ? +rad.dataset.r : -1, gor = b.dataset.ibGor;
+    las();
+    const topp = pop.body.scrollTop;
+    if(gor === 'sny') mall.sektioner.push({ rubrik: '', rader: [{ rubrik: '', text: '', markerad: false }] });
+    else if(gor === 'sbort'){ if(!confirm('Ta bort avsnittet "' + (mall.sektioner[si].rubrik || 'utan rubrik') + '" med alla rader?')) return; mall.sektioner.splice(si, 1); }
+    else if(gor === 'rny') mall.sektioner[si].rader.push({ rubrik: '', text: '', markerad: false });
+    else if(gor === 'rbort'){ const r = mall.sektioner[si].rader[ri]; if((r.rubrik || r.text) && !confirm('Ta bort raden "' + (r.rubrik || 'utan rubrik') + '"?')) return; mall.sektioner[si].rader.splice(ri, 1); }
+    else if(gor === 'rupp' || gor === 'rner'){ const rs = mall.sektioner[si].rader, till = ri + (gor === 'rupp' ? -1 : 1); if(till < 0 || till >= rs.length) return; rs.splice(till, 0, rs.splice(ri, 1)[0]); }
+    rita(); pop.body.scrollTop = topp;
+  });
+  const stang = pop.actions.querySelector('button'); stang.textContent = 'Avbryt'; stang.style.cssText = '';
+  const std = document.createElement('button'); std.type = 'button'; std.textContent = 'Återställ standardtext'; std.style.cssText = 'margin-right:auto;';
+  std.onclick = () => { if(!confirm('Byta ut alla texter mot standardtexten? Det gäller först när du klickar Spara.')) return; forhands = false; fh.textContent = 'Förhandsgranska'; mall = infobladStdMall(p.name); rita(); };
+  pop.actions.insertBefore(std, stang);
+  const andra = projects.filter(x => x.id !== pid);
+  if(andra.length){
+    const sel = document.createElement('select'); sel.className = 'tv-val'; sel.style.cssText = 'max-width:230px;';
+    sel.innerHTML = '<option value="">Kopiera från annat projekt…</option>' + andra.map(x => '<option value="' + tvAttr(x.id) + '">' + escapeHtml(x.name) + '</option>').join('');
+    sel.onchange = async () => {
+      const fran = sel.value; sel.value = ''; if(!fran) return;
+      try{
+        const res = await window.storage.get(infobladKey(fran), true);
+        if(!res || !res.value){ showToast('Det projektet har ingen sparad mall'); return; }
+        if(!confirm('Byta ut texterna här mot mallen från ' + projects.find(x => x.id === fran).name + '? Det gäller först när du klickar Spara.')) return;
+        const namn = mall.forening; mall = infobladNorm(JSON.parse(res.value), p.name); mall.forening = namn || p.name;
+        forhands = false; fh.textContent = 'Förhandsgranska'; rita();
+      }catch(e){ showDebugError('Kunde inte läsa mallen', e); }
+    };
+    pop.actions.insertBefore(sel, stang);
+  }
+  const fh = document.createElement('button'); fh.type = 'button'; fh.textContent = 'Förhandsgranska';
+  fh.onclick = () => { las(); forhands = !forhands; fh.textContent = forhands ? 'Tillbaka till texterna' : 'Förhandsgranska'; rita(); pop.body.scrollTop = 0; };
+  pop.actions.appendChild(fh);
+  const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Spara'; ok.style.cssText = 'background:var(--ink); color:#fff;';
+  pop.actions.appendChild(ok);
+  ok.onclick = async () => {
+    las();
+    mall.sektioner = mall.sektioner.map(s => ({ rubrik: s.rubrik, rader: s.rader.filter(r => r.rubrik || r.text) })).filter(s => s.rubrik || s.rader.length);
+    ok.disabled = true;
+    try{
+      const spara = Object.assign({}, mall, { uppdaterad: new Date().toISOString(), av: myName || '' });
+      await withRetry(() => window.storage.set(infobladKey(pid), JSON.stringify(spara), true));
+      infobladMallCache = { pid, mall: infobladNorm(spara, p.name), sparad: true };
+    }catch(e){ ok.disabled = false; showDebugError('Kunde inte spara mallen', e); showToast('Kunde inte spara, försök igen'); return; }
+    // Kundlänkar som redan är skapade får de nya texterna direkt.
+    let n = 0, fel = 0;
+    try{
+      const lankar = await infobladRaderLas(pid, true);
+      for(const rad of lankar){
+        const apt = activeProjectId === pid ? apartments.find(a => a.id === rad.apt_id) : null; if(!apt) continue;
+        const data = Object.assign(infobladData(apt, infobladMallCache.mall), { publicerad: new Date().toISOString(), av: myName || '' });
+        if(ibKarna(data) === ibKarna(rad.data || {})) continue;
+        try{ await DB.updateTillvalOffert(rad.id, { data }); rad.data = data; n++; }catch(e){ fel++; }
+      }
+    }catch(e){ fel++; }
+    showToast(fel ? 'Mallen sparad, men alla kundlänkar kunde inte uppdateras' : n ? 'Mallen sparad, ' + n + (n === 1 ? ' kundlänk uppdaterad' : ' kundlänkar uppdaterade') : 'Mallen sparad');
+    pop.close();
+    if(activeProjectId === pid) renderInflyttningsinfo();
+    if(efterAptId && activeProjectId === pid) infobladAptPopup(efterAptId);
+  };
+}
+// Kundens sida (öppnas via ?info=<share_id>, ingen inloggning).
+async function renderPublicInfobladView(shareId){
+  const root = showPublicPropaOnly();
+  root.className = 'tvo';
+  document.body.style.padding = '0'; document.body.style.margin = '0'; document.body.style.background = '#EFEBE2';
+  document.title = 'Inför ert tillträde';
+  const medd = t => { root.innerHTML = '<div class="tvo-blad ib-blad"><div class="ib-band"><div><h1>Inför ert tillträde</h1></div></div><div class="tvo-inne" style="text-align:center; color:#77726A; font-size:14px;">' + t + '</div></div>'; };
+  medd('Läser in…');
+  let o = null;
+  try{ o = await DB.getPublicTillval(shareId); }catch(e){ medd('Kunde inte läsa in sidan. Försök igen om en stund.'); return; }
+  if(!o || o.typ !== 'infoblad' || !o.data || typeof o.data !== 'object'){ medd('Den här länken är inte längre giltig.'); return; }
+  document.title = 'Inför ert tillträde · ' + (o.data.forening || o.data.projektNamn || '');
+  root.innerHTML = infobladHtml(o.data);
+  const su = root.querySelector('[data-ib-skrivut]'); if(su) su.onclick = () => window.print();
+}
+
 // Ramen runt appen. Vyerna och all logik är desamma som förut – menyn anropar de befintliga
 // funktionerna (openPersonal, openHome, openProject, setProjectSubView, setEkonomiSubView …).
 // Layouten slås på med klassen "ny-layout" på <body>. Utan klassen visas den gamla layouten
@@ -18161,7 +18536,7 @@ function nyLayoutInit(){
   const q = new URLSearchParams(location.search);
   const val = q.get('layout');
   if(val === 'gammal' || val === 'ny') nyLagra('layout', val);
-  if(!q.get('propa') && !q.get('tillval') && nyLas('layout') !== 'gammal') document.body.classList.add('ny-layout');
+  if(!q.get('propa') && !q.get('tillval') && !q.get('info') && nyLas('layout') !== 'gammal') document.body.classList.add('ny-layout');
   // Loggan i toppraden sätts redan här, annars syns en trasig bild bakom inloggningsrutan.
   const logga = document.querySelector('.brand-logo'), nyLogga = document.getElementById('nyLogga');
   if(logga && nyLogga && logga.src) nyLogga.src = logga.src;
@@ -18180,6 +18555,11 @@ async function startApp(){
   const tillvalShareId = new URLSearchParams(location.search).get('tillval');
   if(tillvalShareId){
     await renderPublicTillvalView(tillvalShareId);
+    return;
+  }
+  const infoShareId = new URLSearchParams(location.search).get('info');
+  if(infoShareId){
+    await renderPublicInfobladView(infoShareId);
     return;
   }
   const propaShareId = new URLSearchParams(location.search).get('propa');

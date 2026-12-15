@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
-<meta name="app-build" content="20261126151349">
+<meta name="app-build" content="20261215132207">
 <title>Projektöversikt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -760,6 +760,71 @@
     .tvo-hus{ break-inside:avoid; overflow:visible; }
     .tvo-svarsrad{ break-inside:avoid; }
   }
+
+  /* Informationsblad till kund: Inför ert tillträde */
+  .ib-band, .ib-slut{ background:#5F6F63; color:#fff; display:flex; justify-content:space-between; gap:24px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .ib-band{ padding:44px 56px 40px; align-items:flex-start; }
+  .ib-band img, .ib-slut img{ height:46px; width:auto; flex:0 0 auto; filter:brightness(0) invert(1); opacity:.96; }
+  .ib-band .tvo-marke, .ib-slut .tvo-marke{ margin:0; }
+  .ib-eyebrow{ font-size:11px; letter-spacing:.22em; text-transform:uppercase; opacity:.9; margin-bottom:14px; }
+  .ib-band h1{ font-family:'Lora', 'Fraunces', serif; font-weight:500; font-size:40px; line-height:1.1; margin:0 0 12px; color:#fff; letter-spacing:-.2px; }
+  .ib-under{ font-family:'Lora', 'Fraunces', serif; font-style:italic; font-size:15px; opacity:.9; }
+  .ib-valkommen{ font-family:'Lora', 'Fraunces', serif; font-style:italic; font-size:21px; margin:4px 0 10px; }
+  .ib-inledning p{ font-size:14px; line-height:1.6; margin:0 0 10px; max-width:620px; }
+  .ib-bostad{ margin-top:14px; font-size:13.5px; }
+  .ib-bostad span{ color:var(--tvo-dov); margin-right:12px; }
+  .ib-sektion{ margin-top:40px; }
+  .ib-sektion h2{ font-family:'Lora', 'Fraunces', serif; font-weight:500; font-size:25px; margin:0; padding-bottom:10px; border-bottom:2px solid #22201C; break-after:avoid; }
+  .ib-sektion h2 span{ color:var(--tvo-stark); font-weight:400; margin-right:14px; }
+  .ib-rad{ display:grid; grid-template-columns:200px 1fr; gap:6px 28px; padding:18px 0; border-bottom:1px solid var(--tvo-linje); break-inside:avoid; }
+  .ib-rad:last-child{ border-bottom:0; }
+  .ib-rad.ib-markerad{ background:#EFEDE7; margin:0 -18px; padding:18px; border-bottom:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .ib-etikett{ font-weight:600; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+  .ib-text{ font-size:14px; line-height:1.6; min-width:0; overflow-wrap:anywhere; }
+  .ib-text p, .ib-text ul, .ib-kvs{ margin:0 0 10px; }
+  .ib-text > :last-child{ margin-bottom:0; }
+  .ib-text ul{ padding-left:20px; }
+  .ib-text li{ margin-bottom:4px; }
+  .ib-text a{ color:inherit; }
+  .ib-kv{ display:grid; grid-template-columns:170px 1fr; gap:12px; padding:2px 0; }
+  .ib-kv span{ color:var(--tvo-dov); }
+  .ib-kv b{ font-weight:600; }
+  .ib-saknas{ color:#8A6A52; font-style:italic; }
+  .ib-slut{ padding:44px 56px; align-items:flex-end; margin-top:8px; break-inside:avoid; }
+  .ib-slutrubrik{ font-family:'Lora', 'Fraunces', serif; font-style:italic; font-size:21px; line-height:1.4; max-width:440px; margin-bottom:22px; }
+  .ib-signatur p{ margin:0; font-size:13.5px; line-height:1.6; }
+  .ib-blad{ page:infoblad; }
+  @page infoblad{ size:A4; margin:12mm 0; }
+  @page infoblad:first{ margin-top:0; }
+  @media (max-width:640px){
+    .ib-band, .ib-slut{ padding:28px 20px; flex-direction:column; align-items:flex-start; }
+    .ib-band h1{ font-size:30px; }
+    .ib-rad{ grid-template-columns:1fr; }
+    .ib-rad.ib-markerad{ margin:0 -10px; padding:16px 10px; }
+    .ib-kv{ grid-template-columns:120px 1fr; }
+  }
+  @media print{ .ib-sektion{ margin-top:26px; } }
+  /* Informationsbladet i appen: fälten per bostad och mallens redigering */
+  .ib-falt{ display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px 18px; margin-bottom:12px; }
+  .ib-falt label{ display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .ib-falt label > span{ font-size:11px; font-weight:600; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.5px; }
+  .ib-falt em{ font-style:normal; font-size:11px; color:var(--ink-soft); }
+  .ib-datum{ font-weight:600; min-height:20px; }
+  .ib-datum i{ font-weight:400; color:var(--danger); }
+  .ib-status{ font-size:12.5px; line-height:1.6; border:1px solid var(--line-soft); border-radius:8px; padding:9px 12px; margin-bottom:12px; background:var(--paper); }
+  .ib-hjalp{ font-size:12px; line-height:1.55; color:var(--ink-soft); border:1px solid var(--line-soft); border-radius:8px; padding:9px 12px; margin-bottom:10px; background:var(--paper); }
+  .ib-hjalp b{ color:var(--ink); }
+  .ib-sek{ border:1px solid var(--line-soft); border-radius:10px; padding:12px; margin-top:14px; }
+  .ib-sekhuvud{ display:flex; gap:8px; align-items:center; margin-bottom:4px; }
+  .ib-sekhuvud > span{ font-family:'Fraunces', serif; font-size:20px; color:var(--ink-soft); flex:0 0 18px; }
+  .ib-sekhuvud input{ flex:1; min-width:0; font-weight:600; }
+  .ib-redrad{ display:grid; grid-template-columns:190px 1fr 96px; gap:8px; align-items:start; padding:8px 0; border-top:1px solid var(--line-soft); }
+  .ib-redrad input[type=text]{ width:100%; min-width:0; box-sizing:border-box; }
+  .ib-redrad textarea{ font-size:13px; line-height:1.45; }
+  .ib-radval{ display:flex; flex-direction:column; gap:6px; font-size:11px; color:var(--ink-soft); }
+  .ib-radval > div{ display:flex; gap:4px; }
+  .ib-radval label{ display:flex; align-items:center; gap:4px; cursor:pointer; }
+  @media (max-width:760px){ .ib-redrad{ grid-template-columns:1fr; } .ib-radval{ flex-direction:row; align-items:center; } }
 
   /* ---------- Helhetsbild (koncernlikviditet, ägarportal) ---------- */
   .hb-wrap{ border:1px solid var(--line-soft); border-radius:14px; padding:16px 18px 18px; margin:0 0 22px; background:#fff; }
@@ -2504,8 +2569,11 @@
 
     <div id="inflyttningsinfoSubview" style="display:none;">
       <div class="eko-section">
-        <h3>Inflyttningsinformation</h3>
-        <p class="eko-sub">Klicka på Besiktning eller det preliminära datumet för att fylla i detaljer. Fyll i Bekräftat när inflyttningsdagen är bekräftad - det datumet gäller då i Checklistan, Kalendern och likviditetsprognosen.</p>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
+          <h3 style="margin:0;">Inflyttningsinformation</h3>
+          <button type="button" id="infobladMallBtn" class="upload-btn" title="Texter och belopp i informationsbladet Inför ert tillträde">Informationsblad: texter och belopp</button>
+        </div>
+        <p class="eko-sub">Klicka på Besiktning eller det preliminära datumet för att fylla i detaljer. Fyll i Bekräftat när inflyttningsdagen är bekräftad - det datumet gäller då i Checklistan, Kalendern och likviditetsprognosen. Under Informationsblad öppnar du bladet Inför ert tillträde för bostaden och skickar det till kunden.</p>
         <div class="table-scroll">
           <table id="inflyttningsinfoTable">
             <thead>
@@ -2516,6 +2584,7 @@
                 <th style="text-align:left;">Besiktning</th>
                 <th style="text-align:left;">Preliminärt</th>
                 <th style="text-align:left;">Bekräftat</th>
+                <th style="text-align:left;">Informationsblad</th>
                 <th style="text-align:left;">Kommentar</th>
               </tr>
             </thead>
@@ -3146,7 +3215,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
-<script src="db.js?v=20261126151349"></script>
-<script src="app.js?v=20261126151349"></script>
+<script src="db.js?v=20261215132207"></script>
+<script src="app.js?v=20261215132207"></script>
 </body>
 </html>
