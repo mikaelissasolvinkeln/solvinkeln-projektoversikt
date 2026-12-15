@@ -3,7 +3,7 @@
 // webbläsaren eller Vercels cache en stund servera en gammal index.html ihop
 // med ny app.js (eller tvärtom) - då saknas element och inget fungerar.
 // Skiljer sig stämplarna åt laddas sidan om en gång med cache-brytande adress.
-const APP_BUILD = '20261215132207';
+const APP_BUILD = '20261215140504';
 (function checkAppBuild(){
   const meta = document.querySelector('meta[name="app-build"]');
   const htmlBuild = meta ? meta.getAttribute('content') : null;
@@ -18043,9 +18043,8 @@ const INFOBLAD_STD = {
     { rubrik: 'Er bostad', rader: [
       { rubrik: 'Parkering', text: 'Ni får tillgång till en parkeringskarta där ni ser vilka parkeringsplatser som tillhör er bostad.\n\n- **Parhus** – två parkeringsplatser, varav en med laddstolpe.\n- **Attefallshus** – en parkeringsplats med laddstolpe.' },
       { rubrik: 'Laddstolpe', text: 'För att aktivera och komma igång med er laddstolpe kontaktar ni Elcures på [Kompletteras].' },
-      { rubrik: 'Förråd', text: 'Alla bostäder får tillgång till ett eget förråd. Förråden färdigställs så snart väderförhållandena tillåter.' },
-      { rubrik: 'Sophantering', text: 'Sopkärlen ställs ut längs vägen på fredagar under jämna veckor. Följ SRV:s anvisningar för hur kärlen ska placeras – se ”Så ställer du kärlen” på SRV Återvinnings webbplats.\n\nNi ansvarar själva för att hålla er uppdaterade om och följa SRV:s gällande krav och anvisningar för avfallssortering.\n\nBefintliga sopkärl ersätts inom kort med nya kärl som är anpassade för de nya sorteringskraven.' },
-      { rubrik: 'Värmepump och uppvärmning', text: '[Kompletteras] Värmepumpens funktion, inställningar, skötsel och underhåll. Länk till var ni köper filter med rätt serienummer. Uppvärmningsprocessen och hur golvvärmen fungerar.' },
+      { rubrik: 'Sophantering', text: 'Sopkärlen ställs ut längs vägen på fredagar under jämna veckor. Följ SRV:s anvisningar för hur kärlen ska placeras – se ”Så ställer du kärlen” på srvatervinning.se.\n\nNi ansvarar själva för att hålla er uppdaterade om och följa SRV:s gällande krav och anvisningar för avfallssortering.\n\nBefintliga sopkärl ersätts inom kort med nya kärl som är anpassade för de nya sorteringskraven.' },
+      { rubrik: 'Värmepump och uppvärmning', text: 'Närmare instruktioner för er värmepump tillhandahålls separat.\n\nDet är bra att känna till att golvvärme är ett trögt system. När ni ändrar temperaturinställningarna kan det ta ett par dagar innan full effekt uppnås. Vi rekommenderar därför att ni undviker täta eller stora justeringar samt alltför stora temperaturskillnader mellan bostadens olika rum.\n\nFör att nå önskad rumstemperatur kan temperaturen på värmepumpen behöva ställas in något högre än den temperatur ni vill ha i rummen. Det säkerställer att golvvärmesystemet har tillräckligt med värme att fördela.' },
       { rubrik: 'Eget ansvar och underhåll', text: 'Som boende ansvarar ni för löpande skötsel, normalt underhåll och enklare justeringar i bostaden. Det kan till exempel vara justering av dörrar till följd av förändringar i temperatur och luftfuktighet, rengöring av filter samt inställningar av värmepump och övrig utrustning.\n\nVi ber er därför att i första hand ta del av bruksanvisningar och skötselinstruktioner innan ni gör en felanmälan.' }
     ] },
     { rubrik: 'Felanmälan och garantier', rader: [
@@ -18054,11 +18053,12 @@ const INFOBLAD_STD = {
       { rubrik: 'Tvåårsbesiktningen', text: 'Exempel på ärenden som normalt kan avvakta till tvåårsbesiktningen:\n\n- Mindre sprickor till följd av naturliga rörelser i byggnaden\n- Mindre sprickor i fogar\n- Mindre kosmetiska anmärkningar som uppstått efter tillträdet' },
       { rubrik: 'Naturliga rörelser i nyproducerade bostäder', text: 'En nyproducerad bostad behöver tid för att sätta sig och anpassa sig till variationer i temperatur och luftfuktighet. Det är därför naturligt att mindre sprickor och andra förändringar kan uppstå under de första åren. Dessa anmärkningar hanteras normalt vid tvåårsbesiktningen, där en oberoende besiktningsman bedömer vilka åtgärder som ska utföras.' },
       { rubrik: 'Eventuell debitering vid felanmälan', text: 'Om det vid ett teknikerbesök visar sig att det anmälda felet beror på felaktigt handhavande, bristande underhåll eller felaktiga inställningar – och inte på ett garanti- eller entreprenadfel – kan ni som boende komma att debiteras för besöket och eventuellt utfört arbete.' },
-      { rubrik: 'Garantier', text: 'Till bostaden hör ett antal garantier för såväl entreprenaden som installerade produkter.\n\n[Kompletteras] Garantilista, garantitider och kontaktuppgifter till respektive leverantör.' }
+      { rubrik: 'Garantier', text: 'Till bostaden hör ett antal garantier för såväl entreprenaden som installerade produkter. Information om garantierna tillhandahålls separat.' }
     ] },
     { rubrik: 'Området och föreningen', rader: [
       { rubrik: 'Pågående byggnation', text: 'Byggnationen i området kommer att fortgå till efter sommaren 2027. Under perioden förekommer byggtrafik, buller och andra störningar kopplade till byggnationen.\n\nVi har förståelse för att detta stundtals kan upplevas som påfrestande och tackar för ert tålamod och er förståelse medan vi färdigställer området.\n\nVi vill också påminna om att man, även om man är nyfiken, inte får gå in i hus som inte är färdigställda utan sällskap av någon från bygget.' },
       { rubrik: 'Trädgård och utvändiga arbeten', text: 'Trädgårdar och återstående utvändiga arbeten färdigställs när väder- och markförhållandena tillåter.' },
+      { rubrik: 'Förråd', text: 'Alla bostäder får tillgång till ett eget förråd. Förråden färdigställs så snart väderförhållandena tillåter.' },
       { rubrik: 'Interimsstyrelse', text: 'Under föreningens uppstarts- och byggperiod leds föreningen av en interimsstyrelse som ansvarar för föreningens förvaltning och gemensamma angelägenheter. Ansvaret lämnas senare över till en styrelse bestående av föreningens medlemmar.' },
       { rubrik: 'Dialoggrupp', text: 'Inför styrelseövertagandet bildas en dialoggrupp med intresserade medlemmar. Syftet är att skapa delaktighet, lyfta gemensamma frågor och förbereda inför överlämningen. Dialoggruppen har ingen beslutanderätt.\n\nMer information kommer när det närmar sig.' }
     ] }
@@ -18077,6 +18077,29 @@ function infobladNorm(m, projektNamn){
   m.sektioner = m.sektioner.filter(s => s && typeof s === 'object').map(s => ({ rubrik: String(s.rubrik || ''), rader: (Array.isArray(s.rader) ? s.rader : []).filter(r => r && typeof r === 'object').map(r => ({ rubrik: String(r.rubrik || ''), text: String(r.text || ''), markerad: !!r.markerad })) }));
   return m;
 }
+// Standardtexten ändrades 2026-12-15 (Mikaels nya version av bladet). Rader i en sparad mall som har
+// kvar den första standardtexten får den nya. Rader som någon har skrivit om lämnas orörda.
+const INFOBLAD_FORR = {
+  varmepump: '[Kompletteras] Värmepumpens funktion, inställningar, skötsel och underhåll. Länk till var ni köper filter med rätt serienummer. Uppvärmningsprocessen och hur golvvärmen fungerar.',
+  garantier: '\n\n[Kompletteras] Garantilista, garantitider och kontaktuppgifter till respektive leverantör.',
+  srv: 'på SRV Återvinnings webbplats.',
+  forrad: 'Alla bostäder får tillgång till ett eget förråd. Förråden färdigställs så snart väderförhållandena tillåter.'
+};
+function infobladUppgradera(m){
+  const std = {}; INFOBLAD_STD.sektioner.forEach(s => s.rader.forEach(r => { std[r.rubrik] = r.text; }));
+  m.sektioner.forEach(s => s.rader.forEach(r => {
+    if(r.text === INFOBLAD_FORR.varmepump) r.text = std['Värmepump och uppvärmning'];
+    if(r.rubrik === 'Garantier' && r.text.slice(-INFOBLAD_FORR.garantier.length) === INFOBLAD_FORR.garantier) r.text = r.text.slice(0, -INFOBLAD_FORR.garantier.length) + ' Information om garantierna tillhandahålls separat.';
+    if(r.rubrik === 'Sophantering') r.text = r.text.replace(INFOBLAD_FORR.srv, 'på srvatervinning.se.');
+  }));
+  // Förråd flyttas till Området och föreningen, om raden ligger kvar orörd under Er bostad.
+  const bostad = m.sektioner.find(s => s.rubrik === 'Er bostad'), omrade = m.sektioner.find(s => s.rubrik === 'Området och föreningen');
+  if(bostad && omrade && !omrade.rader.some(r => r.rubrik === 'Förråd')){
+    const i = bostad.rader.findIndex(r => r.rubrik === 'Förråd' && r.text === INFOBLAD_FORR.forrad);
+    if(i >= 0){ const rad = bostad.rader.splice(i, 1)[0]; const j = omrade.rader.findIndex(r => r.rubrik === 'Trädgård och utvändiga arbeten'); omrade.rader.splice(j >= 0 ? j + 1 : omrade.rader.length, 0, rad); }
+  }
+  return m;
+}
 function infobladStdMall(projektNamn){ return infobladNorm(JSON.parse(JSON.stringify(INFOBLAD_STD)), projektNamn); }
 // Läser projektets mall. Finns ingen sparad mall används standardtexten. Läsfel kastas vidare,
 // så att standardtexten aldrig kan sparas över en riktig mall av misstag.
@@ -18085,7 +18108,7 @@ async function infobladMallLas(pid, tvinga){
   const p = projects.find(x => x.id === pid);
   const res = await window.storage.get(infobladKey(pid), true);
   const sparad = !!(res && res.value);
-  infobladMallCache = { pid, sparad, mall: sparad ? infobladNorm(JSON.parse(res.value), p ? p.name : '') : infobladStdMall(p ? p.name : '') };
+  infobladMallCache = { pid, sparad, mall: sparad ? infobladUppgradera(infobladNorm(JSON.parse(res.value), p ? p.name : '')) : infobladStdMall(p ? p.name : '') };
   return infobladMallCache;
 }
 async function infobladRaderLas(pid, tvinga){
@@ -18104,7 +18127,9 @@ function ibDatumTid(datum, tid){
 }
 function ibFyll(text, v){ return String(text || '').replace(/\{(besiktning|tilltrade|anlaggningsid|forening|lgh|adress)\}/g, (m, k) => String(v[k] || '').trim() || INFOBLAD_SAKNAS); }
 function ibInline(s){
-  return escapeHtml(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[Kompletteras\]/g, '<span class="ib-saknas">[Kompletteras]</span>').replace(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, '<a href="mailto:$1">$1</a>');
+  return escapeHtml(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[Kompletteras\]/g, '<span class="ib-saknas">[Kompletteras]</span>')
+    .replace(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:https?:\/\/|www\.)[^\s<"']*[^\s<"'.,;:!?)]|\b[a-z0-9åäö-]+\.(?:se|com|nu|org|net|eu)\b(?:\/[^\s<"']*[^\s<"'.,;:!?)])?)/gi,
+      (m, epost, adress) => epost ? '<a href="mailto:' + epost + '">' + epost + '</a>' : '<a href="' + (/^https?:\/\//i.test(adress) ? adress : 'https://' + adress) + '" target="_blank" rel="noopener">' + adress + '</a>');
 }
 function ibTextHtml(text){
   const punkt = r => /^[-•]\s+/.test(r), par = r => !punkt(r) && r.indexOf(' | ') > 0;
@@ -18304,7 +18329,7 @@ async function infobladMallPopup(efterAptId){
         const res = await window.storage.get(infobladKey(fran), true);
         if(!res || !res.value){ showToast('Det projektet har ingen sparad mall'); return; }
         if(!confirm('Byta ut texterna här mot mallen från ' + projects.find(x => x.id === fran).name + '? Det gäller först när du klickar Spara.')) return;
-        const namn = mall.forening; mall = infobladNorm(JSON.parse(res.value), p.name); mall.forening = namn || p.name;
+        const namn = mall.forening; mall = infobladUppgradera(infobladNorm(JSON.parse(res.value), p.name)); mall.forening = namn || p.name;
         forhands = false; fh.textContent = 'Förhandsgranska'; rita();
       }catch(e){ showDebugError('Kunde inte läsa mallen', e); }
     };
