@@ -3,7 +3,7 @@
 // webbläsaren eller Vercels cache en stund servera en gammal index.html ihop
 // med ny app.js (eller tvärtom) - då saknas element och inget fungerar.
 // Skiljer sig stämplarna åt laddas sidan om en gång med cache-brytande adress.
-const APP_BUILD = '20261215140504';
+const APP_BUILD = '20261215153014';
 (function checkAppBuild(){
   const meta = document.querySelector('meta[name="app-build"]');
   const htmlBuild = meta ? meta.getAttribute('content') : null;
@@ -13396,14 +13396,23 @@ function materialOrderQuantity(room, product){
 }
 
 let materialData = emptyMaterial();
+// Projektet som materialData faktiskt är läst för. null = inget läst, eller läsningen misslyckades.
+// persistMaterial sparar bara när det stämmer med det öppna projektet, så att ett läsfel aldrig
+// kan leda till att en tom lista skrivs över det sparade materialet.
+let materialLoadedFor = null;
 
 async function loadMaterial(projectId){
   if(!projectId) return;
+  materialLoadedFor = null;
   try{
     const res = await window.storage.get(materialKey(projectId), true);
+    if(projectId !== activeProjectId) return;
     materialData = (res && res.value) ? JSON.parse(res.value) : emptyMaterial();
+    materialLoadedFor = projectId;
   }catch(e){
+    if(projectId !== activeProjectId) return;
     materialData = emptyMaterial();
+    showDebugError('Kunde inte läsa material', e);
   }
   if(!Array.isArray(materialData.rooms)) materialData.rooms = [];
   materialData.rooms.forEach(room => {
@@ -13419,9 +13428,14 @@ async function loadMaterial(projectId){
     });
   });
   renderMaterial();
+  renderMaterialActiveTab();
 }
 
 async function persistMaterial(){
+  if(materialLoadedFor !== activeProjectId){
+    showToast('Materialet kunde inte läsas. Inget sparas förrän det har lästs in.');
+    return;
+  }
   try{
     await withRetry(() => window.storage.set(materialKey(activeProjectId), JSON.stringify(materialData), true));
     clearDebugError();
@@ -13643,10 +13657,107 @@ document.querySelectorAll('.material-view-tab').forEach(btn => {
     document.getElementById('materialRoomsView').style.display = materialView === 'rum' ? 'block' : 'none';
     document.getElementById('materialOrderView').style.display = materialView === 'bestallningslista' ? 'block' : 'none';
     document.getElementById('materialDeliveryScheduleView').style.display = materialView === 'leveransschema' ? 'block' : 'none';
-    if(materialView === 'bestallningslista') renderMaterialOrderList();
-    if(materialView === 'leveransschema') renderMaterialDeliverySchedule();
+    document.getElementById('materialWarrantyView').style.display = materialView === 'garantitider' ? 'block' : 'none';
+    renderMaterialActiveTab();
   };
 });
+
+// Ritar om den flik som visas bredvid Rum. Körs vid flikbyte och när material lästs in,
+// så att fliken aldrig visar ett annat projekts rader.
+function renderMaterialActiveTab(){
+  if(materialView === 'bestallningslista') renderMaterialOrderList();
+  if(materialView === 'leveransschema') renderMaterialDeliverySchedule();
+  if(materialView === 'garantitider') renderMaterialWarranties();
+}
+
+// ---------- Garantitider ----------
+// En rad per produkt, oavsett hur många rum och lägenhetstyper den finns i.
+// Garantitiden ändras här för alla förekomster av produkten på en gång.
+function materialWarrantyGroups(){
+  const groups = new Map();
+  materialData.rooms.forEach(room => {
+    room.products.forEach(product => {
+      const name = (product.name || '').trim();
+      const supplier = (product.supplier || '').trim();
+      const warranty = (product.warranty || '').toString().replace(/[^0-9]/g, '');
+      const key = name.toLowerCase() + '\u0001' + supplier.toLowerCase() + '\u0001' + warranty;
+      let group = groups.get(key);
+      if(!group){
+        group = { name, supplier, warranty, rooms: [], products: [] };
+        groups.set(key, group);
+      }
+      if(room.name && !group.rooms.includes(room.name)) group.rooms.push(room.name);
+      group.products.push(product);
+    });
+  });
+  return Array.from(groups.values()).sort((a, b) =>
+    a.supplier.localeCompare(b.supplier, 'sv') ||
+    a.name.localeCompare(b.name, 'sv') ||
+    (parseInt(a.warranty, 10) || 0) - (parseInt(b.warranty, 10) || 0)
+  );
+}
+
+function renderMaterialWarranties(){
+  const body = document.getElementById('materialWarrantyBody');
+  const empty = document.getElementById('materialWarrantyEmptyState');
+  body.innerHTML = '';
+  const groups = materialWarrantyGroups();
+  document.querySelector('#materialWarrantyView .table-scroll').style.display = groups.length ? 'block' : 'none';
+  empty.style.display = groups.length ? 'none' : 'block';
+
+  groups.forEach(group => {
+    const tr = document.createElement('tr');
+    tr.appendChild(makeCell(group.name, ''));
+    tr.appendChild(makeCell(group.supplier || '—', ''));
+    tr.appendChild(makeCell(group.rooms.join(', ') || '—', ''));
+
+    const warrantyTd = makeCell(formatWarranty(group.warranty), 'material-editable-cell');
+    warrantyTd.style.cursor = 'pointer';
+    warrantyTd.title = 'Klicka för att ändra';
+    warrantyTd.onclick = () => editMaterialWarranty(warrantyTd, group);
+    tr.appendChild(warrantyTd);
+    body.appendChild(tr);
+  });
+}
+
+function editMaterialWarranty(td, group){
+  if(td.querySelector('input')) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = 'numeric';
+  input.maxLength = 2;
+  input.value = group.warranty;
+  input.setAttribute('aria-label', 'Garanti i år för ' + group.name);
+  input.style.cssText = 'width:48px;padding:3px 6px;font:inherit;text-align:center;';
+  td.className = '';
+  td.textContent = '';
+  td.appendChild(input);
+  td.appendChild(document.createTextNode(' år'));
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = async (save) => {
+    if(done) return;
+    done = true;
+    const value = input.value.replace(/[^0-9]/g, '');
+    if(!save || value === group.warranty){ renderMaterialWarranties(); return; }
+    if(materialLoadedFor !== activeProjectId){
+      showToast('Materialet kunde inte läsas. Inget sparas förrän det har lästs in.');
+      renderMaterialWarranties();
+      return;
+    }
+    group.products.forEach(p => { p.warranty = value; });
+    renderMaterial();
+    renderMaterialWarranties();
+    await persistMaterial();
+  };
+  input.onkeydown = e => {
+    if(e.key === 'Enter'){ e.preventDefault(); finish(true); }
+    if(e.key === 'Escape'){ e.preventDefault(); finish(false); }
+  };
+  input.onblur = () => finish(true);
+}
 
 // ---------- Leveransschema (kalenderliknande vy, samma grid-stil som Tidsplan) ----------
 function isoWeekInfo(dateStr){

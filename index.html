@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
-<meta name="app-build" content="20261215140504">
+<meta name="app-build" content="20261215153014">
 <title>Projektöversikt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -2758,6 +2758,7 @@
           <button class="material-view-tab active" data-material-view="rum">Rum</button>
           <button class="material-view-tab" data-material-view="bestallningslista">Beställningslista</button>
           <button class="material-view-tab" data-material-view="leveransschema">Leveransschema</button>
+          <button class="material-view-tab" data-material-view="garantitider">Garantitider</button>
         </div>
 
         <div id="materialRoomsView">
@@ -2786,6 +2787,16 @@
             <div id="materialDeliveryScheduleGrid" class="tidsplan-grid"></div>
           </div>
           <div id="materialDeliveryScheduleEmptyState" class="empty-state" style="display:none;">Inga leveranser inlagda än. Sätt leveransdatum via "Leveranser"-knappen på en produkt i Rum-vyn.</div>
+        </div>
+
+        <div id="materialWarrantyView" style="display:none;">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Produkt</th><th>Leverantör</th><th>Rum</th><th>Garanti</th></tr></thead>
+              <tbody id="materialWarrantyBody"></tbody>
+            </table>
+          </div>
+          <div id="materialWarrantyEmptyState" class="empty-state" style="display:none;">Inga produkter tillagda än.</div>
         </div>
       </div>
     </div>
@@ -3215,7 +3226,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
-<script src="db.js?v=20261215140504"></script>
-<script src="app.js?v=20261215140504"></script>
+<script src="db.js?v=20261215153014"></script>
+<script src="app.js?v=20261215153014"></script>
 </body>
 </html>
