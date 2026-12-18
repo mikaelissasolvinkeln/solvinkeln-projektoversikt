@@ -3,7 +3,7 @@
 // webbläsaren eller Vercels cache en stund servera en gammal index.html ihop
 // med ny app.js (eller tvärtom) - då saknas element och inget fungerar.
 // Skiljer sig stämplarna åt laddas sidan om en gång med cache-brytande adress.
-const APP_BUILD = '20261215153014';
+const APP_BUILD = '20261218220442';
 (function checkAppBuild(){
   const meta = document.querySelector('meta[name="app-build"]');
   const htmlBuild = meta ? meta.getAttribute('content') : null;
@@ -705,6 +705,10 @@ async function renderHomeProjectList(wrap){
 
 function showScreen(next){
   screen = next;
+  document.getElementById('assistentScreen').style.display = screen === 'assistent' ? 'block' : 'none';
+  document.body.classList.toggle('vd-pa', screen === 'assistent');
+  vdVyport(screen === 'assistent');
+  if(screen !== 'assistent' && (vdPanel || vdMenyOppen)) vdStangAllt();
   document.getElementById('personalScreen').style.display = screen === 'personal' ? 'block' : 'none';
   document.getElementById('homeScreen').style.display = screen === 'home' ? 'block' : 'none';
   document.getElementById('projectScreen').style.display = screen === 'project' ? 'block' : 'none';
@@ -733,6 +737,8 @@ async function openPersonal(){
   liggarenStatusFilter = 'oppet';
   liggarenViewMode = 'compact';
   liggarenExpandedCompactId = null;
+  // Om samma läsning redan pågår i bakgrunden: vänta på den, så att återkommande ärenden inte skapas två gånger.
+  if(vdOversiktVantar) await vdOversiktVantar;
   await Promise.all([loadArenden(), loadPaminnelser(), loadLiggarenRecurring()]);
   await liggarenCheckRecurring();
   renderArenden();
@@ -15318,13 +15324,17 @@ async function init(){
   isEkonomiAdmin = EKONOMI_ADMIN_EMAILS.includes(myEmail);
   myName = PERSONAL_NAMES_BY_EMAIL[myEmail] || info.name || '';
   myPersonId = info.id;
+  // Assistenten visas bara för den som har en egen rad i mejl_konto. Svaret från förra besöket används tills det är kontrollerat.
+  vdBehorig = nyLas('vdBehorig') === vdCacheId();
   nyLayoutInit();
   await loadProjects();
   document.getElementById('goToEkonomiCard').style.display = isEkonomiAdmin ? 'block' : 'none';
   if(isEkonomiAdmin) await loadEkonomiData();
   else { try{ const prefs = await DB.getPersonalData(EKONOMI_KEYS.prefs); uiPrefs = (prefs && JSON.parse(prefs.value)) || {}; }catch(e){ uiPrefs = {}; } if(uiPrefsMigrera()) saveUiPrefs(); }
   renderNameUI();
-  openPersonal();
+  vdUrlBesked();
+  if(vdBehorig && nyLayoutPa()){ vdOppna('idag'); vdBakgrundOversikt(); }
+  else { openPersonal(); if(!vdBehorig) vdKontroll(); }
 }
 
 // ---------- Personlig inloggning (eget konto per medarbetare) ----------
@@ -18499,6 +18509,7 @@ async function renderPublicInfobladView(shareId){
 // med flikar, så det går att växla tillbaka (knappen "Gamla layouten" längst ner i menyn,
 // eller ?layout=gammal i adressen). Valet sparas per webbläsare i localStorage.
 const NY_IKON = {
+  assistent: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7.5 8.5 6 8.5-6"/>',
   oversikt: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
   projekt: '<path d="M4 20V8l8-4 8 4v12M9 20v-6h6v6"/>',
   entreprenad: '<path d="M3 20h18M5 20V10l5-3v13M10 20V4l9 4v12M14 10h1M14 14h1"/>',
@@ -18514,6 +18525,7 @@ const NY_IKON = {
   gammal: '<path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/>'
 };
 const NY_MENY = [
+  { id: 'assistent', label: 'Assistent', vd: true, barn: [['idag', 'Idag'], ['inkorg', 'Inkorg'], ['uppfoljning', 'Uppföljning'], ['historik', 'Historik']] },
   { id: 'oversikt', label: 'Översikt' },
   { id: 'projekt', label: 'Projekt', barn: [['alla', 'Alla projekt'], ['checklista', 'Checklista'], ['betalningar', 'Betalningar'], ['tillval', 'Tillval'], ['medlemsinfo', 'Medlemsinformation'], ['inflyttningsinfo', 'Inflyttningsinformation'], ['intressenter', 'Intressenter']] },
   { id: 'entreprenad', label: 'Entreprenad', barn: [['tidsplan', 'Tidsplan'], ['byggmoten', 'Byggmöten'], ['besiktningsprotokoll', 'Besiktningsprotokoll'], ['material', 'Material']] },
@@ -18562,6 +18574,7 @@ function nyBytProjekt(pid){
   else if(v !== 'checklista') setProjectSubView(v);
 }
 async function nyMenyKlick(id, barn){
+  if(id === 'assistent') return vdOppna(barn || 'idag');
   if(id === 'oversikt') return openPersonal();
   if(id === 'kalender') return openCalendarScreen();
   if(id === 'intressen') return openIntressenScreen();
@@ -18581,6 +18594,7 @@ function nyMenyUppdatera(){
   let grupp = null, barn = null, titel = '';
   const etikett = (gid, bid) => { const g = NY_MENY.find(x => x.id === gid); const b = g && g.barn ? g.barn.find(x => x[0] === bid) : null; return b ? b[1] : (g ? g.label : ''); };
   if(screen === 'personal'){ grupp = 'oversikt'; }
+  else if(screen === 'assistent'){ grupp = 'assistent'; barn = vdVy; }
   else if(screen === 'home'){ grupp = 'projekt'; barn = 'alla'; titel = 'Projekt'; }
   else if(screen === 'project'){
     if(projectSubView === 'entreprenad'){ grupp = 'entreprenad'; barn = entreprenadSubView; titel = 'Entreprenad · ' + etikett('entreprenad', barn); }
@@ -18623,17 +18637,20 @@ function nyLayoutSatt(pa){
   nyLagra('layout', pa ? 'ny' : 'gammal');
   if(pa) nyMenyUppdatera();
 }
+function nyMenyRadHtml(m){
+  return '<button type="button" class="ny-nav-item" data-id="' + m.id + '"' + (m.barn ? ' data-har-barn="1"' : '') + ' title="' + m.label + '">' + nySvg(m.id) + '<span>' + m.label + '</span>' + (m.barn ? '<svg class="ny-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' : '') + '</button>' +
+    (m.barn ? '<div class="ny-sub" data-grupp="' + m.id + '">' + m.barn.map(b => '<button type="button" data-grupp="' + m.id + '" data-barn="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>' : '');
+}
 // Bygger menyn och toppraden. Körs en gång efter inloggning (init).
 function nyLayoutInit(){
   const nav = document.getElementById('nyNav'); if(!nav || nav.dataset.klar) return;
   nav.dataset.klar = '1';
-  nav.innerHTML = NY_MENY.filter(m => !m.admin || isEkonomiAdmin).map(m =>
-    '<button type="button" class="ny-nav-item" data-id="' + m.id + '"' + (m.barn ? ' data-har-barn="1"' : '') + ' title="' + m.label + '">' + nySvg(m.id) + '<span>' + m.label + '</span>' + (m.barn ? '<svg class="ny-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' : '') + '</button>' +
-    (m.barn ? '<div class="ny-sub" data-grupp="' + m.id + '">' + m.barn.map(b => '<button type="button" data-grupp="' + m.id + '" data-barn="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>' : '')
-  ).join('');
+  nav.innerHTML = NY_MENY.filter(m => (!m.admin || isEkonomiAdmin) && (!m.vd || vdBehorig)).map(nyMenyRadHtml).join('');
   nav.addEventListener('click', e => {
     const b = e.target.closest('button'); if(!b) return;
     if(b.classList.contains('ny-nav-item')){
+      // Assistenten öppnas direkt, även när menyn är bred.
+      if(b.dataset.id === 'assistent' && screen !== 'assistent'){ nyMenyKlick('assistent', null); return; }
       if(b.dataset.harBarn){
         // Smal meny: gå direkt till gruppens första sida. Bred meny: fäll ut eller ihop.
         if(document.body.classList.contains('ny-mini') || window.innerWidth <= 900){ nyMenyKlick(b.dataset.id, null); return; }
@@ -18677,6 +18694,542 @@ function nyLayoutInit(){
   const logga = document.querySelector('.brand-logo'), nyLogga = document.getElementById('nyLogga');
   if(logga && nyLogga && logga.src) nyLogga.src = logga.src;
 })();
+
+// ================= VD-assistent för mejl =================
+// Steg 1: läser Outlook och visar förslag. Appen och serverfunktionen kan inte skicka mejl.
+// All data ligger i egna tabeller (mejl_*) som bara släpper fram den inloggades egna rader.
+// Läsfel visas i vyn och lämnar det som redan visas orört. Inget skapas när en läsning misslyckas.
+let vdBehorig = false, vdKonto = null, vdData = null, vdLasfel = '', vdSynkfel = '', vdSynkar = false, vdLaddatTid = 0;
+let vdVy = 'idag', vdFilter = 'alla', vdProjekt = '', vdSok = '', vdRegelText = '', vdPanel = null, vdMenyOppen = false, vdKlient = null;
+const VD_VYER = [['idag', 'Idag', 'oversikt'], ['inkorg', 'Inkorg', 'assistent'], ['uppfoljning', 'Uppföljning', 'klocka'], ['historik', 'Historik', 'arkiv']];
+const VD_IKON = {
+  klocka: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  arkiv: '<path d="M5 7h14v12H5zM3.5 4h17v3h-17zM10 11.5h4"/>',
+  meny: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  stang: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bock: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  varning: '<path d="M12 4 3 19h18L12 4ZM12 10v4M12 16.6v.4"/>'
+};
+function vdSvg(n){ return '<svg class="vd-ik" viewBox="0 0 24 24" aria-hidden="true">' + (VD_IKON[n] || NY_IKON[n] || '') + '</svg>'; }
+
+// Månadens återkommande ärenden skapas när Översikt öppnas. Den som landar på assistenten ska inte bli utan dem.
+let vdOversiktVantar = null;
+function vdBakgrundOversikt(){
+  const p = (async () => {
+    try{ await Promise.all([loadArenden(), loadLiggarenRecurring()]); await liggarenCheckRecurring(); }catch(e){}
+  })();
+  vdOversiktVantar = p;
+  p.then(() => { if(vdOversiktVantar === p) vdOversiktVantar = null; });
+}
+
+// ---------- Läsa och spara ----------
+// Sidan saknar mobilanpassad vybredd, så en telefon visar hela appen som en förminskad datorsida.
+// Assistenten ska gå att använda i mobilen. Därför slås mobilbredd på bara medan assistenten visas.
+// Övriga sidor ser ut precis som förut.
+function vdVyport(pa){
+  let m = document.querySelector('meta[name="viewport"]');
+  if(!m){ if(!pa) return; m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
+  const v = pa ? 'width=device-width, initial-scale=1, viewport-fit=cover' : 'width=980';
+  if(m.content !== v) m.content = v;
+}
+function vdCacheId(){ return String(myPersonId || 'lokal'); }
+function vdLokal(){ return !(window.DB && window.DB.hasSupabase); }
+// Samma inloggade klient som resten av appen. En ny klient skulle sakna inloggningen, som bara ligger i fliken.
+function vdSb(){ if(!vdKlient) vdKlient = window.DB.getClient(); if(!vdKlient) throw new Error('Inte inloggad'); return vdKlient; }
+function vdLokalLas(){ const r = localStorage.getItem('sf-local:vd'); return r ? JSON.parse(r) : null; }
+function vdLokalSkriv(d){ localStorage.setItem('sf-local:vd', JSON.stringify(d)); }
+async function vdKrav(fraga){ const { data, error } = await fraga; if(error) throw new Error(error.message || String(error)); return data; }
+const vdApi = {
+  async konto(){
+    if(vdLokal()){ const d = vdLokalLas(); return d ? d.konto : null; }
+    return await vdKrav(vdSb().from('mejl_konto').select('aktiv, kopplad, outlook_adress, senast_synk, senast_fel').maybeSingle());
+  },
+  async allt(){
+    if(vdLokal()){ const d = vdLokalLas(); if(!d) throw new Error('Data saknas'); return { arenden: d.arenden || [], uppgifter: d.uppgifter || [], logg: d.logg || [], minne: d.minne || [] }; }
+    const sb = vdSb();
+    const [arenden, uppgifter, logg, minne] = await Promise.all([
+      vdKrav(sb.from('mejl_arende').select('*').order('senaste_tid', { ascending: false }).limit(500)),
+      vdKrav(sb.from('mejl_uppgift').select('*').order('skapad', { ascending: false }).limit(200)),
+      vdKrav(sb.from('mejl_logg').select('*').order('tid', { ascending: false }).limit(200)),
+      vdKrav(sb.from('mejl_minne').select('id, typ, text, skapad').order('skapad', { ascending: true }).limit(300))
+    ]);
+    return { arenden: arenden || [], uppgifter: uppgifter || [], logg: logg || [], minne: minne || [] };
+  },
+  async trad(tradId){
+    if(vdLokal()){ const d = vdLokalLas(); return (d.meddelanden || []).filter(m => m.trad_id === tradId).sort((a, b) => a.tidpunkt < b.tidpunkt ? -1 : 1); }
+    return await vdKrav(vdSb().from('mejl_meddelande').select('id, mapp, fran_namn, fran_adress, till, kopia, amne, text_innehall, tidpunkt, bilagor').eq('trad_id', tradId).order('tidpunkt', { ascending: true }).limit(60));
+  },
+  async andra(tabell, id, andring){
+    if(vdLokal()){
+      const d = vdLokalLas(); const rad = (d[tabell === 'mejl_arende' ? 'arenden' : 'uppgifter'] || []).find(r => r.id === id);
+      if(!rad) throw new Error('Raden kunde inte sparas'); Object.assign(rad, andring); vdLokalSkriv(d); return;
+    }
+    const rader = await vdKrav(vdSb().from(tabell).update(andring).eq('id', id).select('id'));
+    if(!rader || rader.length !== 1) throw new Error('Raden kunde inte sparas');
+  },
+  // Minnet: dina egna regler för hur assistenten ska arbeta.
+  async nyRegel(text){
+    if(vdLokal()){ const d = vdLokalLas(); const r = { id: 'r' + Date.now(), typ: 'regel', text, skapad: new Date().toISOString() }; d.minne = d.minne || []; d.minne.push(r); vdLokalSkriv(d); return r; }
+    const sb = vdSb(); const { data } = await sb.auth.getUser();
+    if(!data || !data.user) throw new Error('Inte inloggad');
+    const rader = await vdKrav(sb.from('mejl_minne').insert({ user_id: data.user.id, typ: 'regel', text }).select('id, typ, text, skapad'));
+    if(!rader || rader.length !== 1) throw new Error('Regeln kunde inte sparas');
+    return rader[0];
+  },
+  async taBortMinne(id){
+    if(vdLokal()){ const d = vdLokalLas(); const n = (d.minne || []).length; d.minne = (d.minne || []).filter(r => r.id !== id); if(d.minne.length !== n - 1) throw new Error('Regeln kunde inte tas bort'); vdLokalSkriv(d); return; }
+    const rader = await vdKrav(vdSb().from('mejl_minne').delete().eq('id', id).select('id'));
+    if(!rader || rader.length !== 1) throw new Error('Regeln kunde inte tas bort');
+  },
+  async logga(tradId, vad){
+    if(vdLokal()){ const d = vdLokalLas(); d.logg = d.logg || []; d.logg.unshift({ id: 'l' + Date.now(), trad_id: tradId, vad, tid: new Date().toISOString() }); vdLokalSkriv(d); return; }
+    const sb = vdSb(); const { data } = await sb.auth.getUser();
+    if(!data || !data.user) throw new Error('Inte inloggad');
+    await vdKrav(sb.from('mejl_logg').insert({ user_id: data.user.id, trad_id: tradId, vad }));
+  },
+  async funktion(action){
+    if(vdLokal()){ if(typeof window.vdTestFunktion === 'function') return await window.vdTestFunktion(action); throw new Error('Finns inte i testläge'); }
+    const { data, error } = await vdSb().functions.invoke('mejl-assistent', { body: { action } });
+    if(error){
+      let text = error.message || String(error);
+      try{ const j = await error.context.json(); if(j && j.error) text = j.error; }catch(e){}
+      throw new Error(text);
+    }
+    if(data && data.error) throw new Error(data.error);
+    return data;
+  }
+};
+
+// ---------- Hjälp ----------
+const vdOppen = x => ['godkanna', 'beslut', 'pausad', 'vantar'].includes(x.status);
+function vdMed(status){ return vdData ? vdData.arenden.filter(x => x.status === status) : []; }
+function vdHitta(id){ return vdData ? vdData.arenden.find(x => x.id === id) : null; }
+function vdArIdag(iso){ return !!iso && new Date(iso).toDateString() === new Date().toDateString(); }
+function vdKlocka(d){ return String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0'); }
+function vdTid(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  return vdArIdag(iso) ? vdKlocka(d) : d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }).replace('.', '');
+}
+function vdDagar(iso){ return iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5)) : 0; }
+function vdAntalAtt(){ return vdMed('godkanna').length + vdMed('beslut').length; }
+function vdProjektnamn(){ return vdData ? [...new Set(vdData.arenden.map(x => x.projekt).filter(Boolean))].sort() : []; }
+function vdMote(x){ return (Array.isArray(x.atgarder) ? x.atgarder : []).find(a => a && a.typ === 'mote' && a.start) || null; }
+function vdMoteSlut(m){ if(m.slut) return m.slut; const d = new Date(m.start + ':00'); d.setMinutes(d.getMinutes() + 30); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function vdMoteText(m){
+  const s = new Date(m.start + ':00'), e = new Date(vdMoteSlut(m) + ':00');
+  return s.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'short' }).replace('.', '') + ' ' + vdKlocka(s) + ' till ' + vdKlocka(e);
+}
+// Öppnar en förifylld kallelse i Outlook. Du skickar den själv där.
+function vdMoteLank(m){
+  const q = new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: m.rubrik || '', startdt: m.start + ':00', enddt: vdMoteSlut(m) + ':00' });
+  if(m.deltagare && m.deltagare.length) q.set('to', m.deltagare.join(','));
+  if(m.teams) q.set('online', 'true');
+  return 'https://outlook.office.com/calendar/deeplink/compose?' + q.toString();
+}
+async function vdKopiera(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){
+    const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0;'; document.body.appendChild(t); t.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(e2){} t.remove(); return ok;
+  }
+}
+
+// ---------- Rader och listor ----------
+function vdStatusTagg(x){
+  if(x.status === 'godkanna') return '<span class="vd-tagg vd-t-gron">Att godkänna</span>';
+  if(x.status === 'beslut') return '<span class="vd-tagg vd-t-rod">Kräver beslut</span>';
+  if(x.status === 'pausad') return '<span class="vd-tagg vd-t-linje">Pausad</span>';
+  if(x.status === 'vantar') return '<span class="vd-tagg vd-t-gul">Väntar på svar, ' + vdDagar(x.senaste_ut) + ' dagar</span>';
+  if(x.status === 'besvarat') return '<span class="vd-tagg vd-t-linje">Besvarat av dig ' + escapeHtml(vdTid(x.senaste_ut)) + '</span>';
+  if(x.status === 'info') return '<span class="vd-tagg vd-t-linje">För information</span>';
+  return '<span class="vd-tagg vd-t-linje">' + escapeHtml(x.klar_text || 'Avslutad') + '</span>';
+}
+function vdRad(x, o){
+  o = o || {};
+  const taggar = [];
+  if(x.projekt) taggar.push('<span class="vd-tagg">' + escapeHtml(x.projekt) + '</span>');
+  if(x.bradskande && vdOppen(x)) taggar.push('<span class="vd-tagg vd-t-rod">Brådskande</span>');
+  if(o.status) taggar.push(vdStatusTagg(x));
+  if(x.frist && vdOppen(x) && x.status !== 'vantar') taggar.push('<span class="vd-tagg vd-t-linje">' + escapeHtml(x.frist) + '</span>');
+  if(vdMote(x) && vdOppen(x)) taggar.push('<span class="vd-tagg vd-t-linje">Kallelse förberedd</span>');
+  return '<div class="vd-rad" role="button" tabindex="0" data-vd="oppna" data-id="' + escapeHtml(x.id) + '"><div class="vd-rad-kropp">' +
+    '<div class="vd-rad-huvud"><span class="vd-fran">' + escapeHtml(x.motpart_namn || x.motpart_adress || '') + '</span><span class="vd-tid">' + escapeHtml(vdTid(o.tid || x.senaste_tid)) + '</span></div>' +
+    '<div class="vd-amne">' + escapeHtml(x.amne || '') + '</div>' +
+    '<div class="vd-liten">' + escapeHtml(o.text || x.sammanfattning || '') + '</div>' +
+    (taggar.length ? '<div class="vd-taggar">' + taggar.join('') + '</div>' : '') +
+  '</div></div>';
+}
+function vdLista(rader, o, tomt){
+  return '<div class="vd-lista">' + (rader.length ? rader.map(x => vdRad(x, o)).join('') : '<div class="vd-tom">' + escapeHtml(tomt || 'Inget här just nu.') + '</div>') + '</div>';
+}
+function vdSektion(rubrik, antal, innehall){
+  return '<section><div class="vd-sektion-huvud"><div class="vd-h2" role="heading" aria-level="2">' + escapeHtml(rubrik) + (antal != null ? ' <small>' + antal + '</small>' : '') + '</div></div>' + innehall + '</section>';
+}
+
+// ---------- Vyer ----------
+function vdTopp(){
+  const d = new Date();
+  const dtext = d.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const h = d.getHours();
+  const fornamn = (myName || '').split(' ')[0];
+  const halsning = (h < 10 ? 'God morgon' : h < 18 ? 'Hej' : 'God kväll') + (fornamn ? ', ' + fornamn : '');
+  const titel = vdVy === 'idag' ? halsning : VD_VYER.find(v => v[0] === vdVy)[1];
+  const kopplad = vdKonto && vdKonto.kopplad;
+  const synktext = vdSynkar ? 'Läser Outlook' : !kopplad ? 'Outlook är inte kopplat' : vdKonto.senast_synk ? 'Outlook läst ' + vdTid(vdKonto.senast_synk) : 'Outlook är inte läst än';
+  const synkknapp = vdKonto ? '<button type="button" class="vd-synk' + (vdSynkar ? ' pagar' : !kopplad ? ' av' : '') + '" data-vd="synk" title="Läs Outlook nu"><i></i>' + escapeHtml(synktext) + '</button>' : '';
+  return '<div class="vd-topp"><div>' + (vdVy === 'idag' ? '<div class="vd-datum">' + escapeHtml(dtext.charAt(0).toUpperCase() + dtext.slice(1)) + '</div>' : '') +
+    '<div class="vd-h1" role="heading" aria-level="1">' + escapeHtml(titel) + '</div></div>' +
+    synkknapp + '</div>' +
+    (vdLasfel ? '<div class="vd-fel">' + escapeHtml(vdLasfel) + '</div>' : '') +
+    (vdSynkfel ? '<div class="vd-fel">' + escapeHtml(vdSynkfel) + '</div>' : '') +
+    (vdKonto && !vdKonto.kopplad ? '<div class="vd-koppla"><div>Outlook är inte kopplat.</div><button type="button" class="vd-knapp primar" data-vd="koppla">Koppla Outlook</button></div>' : '');
+}
+function vdVyIdag(){
+  const godk = vdMed('godkanna'), beslut = vdMed('beslut'), vantar = vdMed('vantar');
+  const kort = [
+    ['vd-k-mejl', vdData.arenden.filter(x => vdArIdag(x.senaste_in)).length, 'Mejl idag', 'alla'],
+    ['vd-k-godk', godk.length, 'Att godkänna', 'godkanna'],
+    ['vd-k-beslut', beslut.length, 'Kräver beslut', 'beslut'],
+    ['vd-k-vantar', vantar.length, 'Väntar på svar', 'vantar']
+  ].map(k => '<button type="button" class="vd-kort ' + k[0] + '" data-vd="kort" data-filter="' + k[3] + '"><b>' + k[1] + '</b><span>' + k[2] + '</span></button>').join('');
+  const oppnaUppg = vdData.uppgifter.filter(u => !u.klar);
+  const visaUppg = oppnaUppg.concat(vdData.uppgifter.filter(u => u.klar && vdArIdag(u.klar_tid)));
+  const uppg = visaUppg.map(u => {
+    const a = u.trad_id ? vdData.arenden.find(x => x.trad_id === u.trad_id) : null;
+    return '<div class="vd-uppgift' + (u.klar ? ' klar' : '') + '">' +
+      '<button type="button" class="vd-bock" data-vd="uppgift" data-id="' + escapeHtml(u.id) + '" aria-pressed="' + !!u.klar + '" aria-label="Klar: ' + escapeHtml(u.text) + '">' + vdSvg('bock') + '</button>' +
+      '<div class="vd-rad-kropp"><div class="vd-uppgift-text">' + escapeHtml(u.text) + '</div>' +
+      '<div class="vd-liten">' + (u.frist ? escapeHtml(u.frist) + '. ' : '') + (a ? '<button type="button" class="vd-lank" data-vd="oppna" data-id="' + escapeHtml(a.id) + '">' + escapeHtml(u.kalla || a.amne || '') + '</button>' : escapeHtml(u.kalla || '')) + '</div></div></div>';
+  }).join('');
+  const proj = vdProjektnamn().map(p => {
+    const n = vdData.arenden.filter(x => x.projekt === p && vdOppen(x)).length;
+    return '<button type="button" class="vd-projektrad" data-vd="projekt" data-projekt="' + escapeHtml(p) + '">' + escapeHtml(p) + '<span>' + n + (n === 1 ? ' öppet' : ' öppna') + '</span></button>';
+  }).join('');
+  return '<div class="vd-kortrad">' + kort + '</div>' +
+    '<div class="vd-kolumner"><div class="vd-kol">' +
+      vdSektion('Att godkänna', godk.length, vdLista(godk, {}, 'Inga svar väntar på dig.')) +
+      vdSektion('Att göra', oppnaUppg.length, '<div class="vd-lista">' + (uppg || '<div class="vd-tom">Inget att göra just nu.</div>') + '</div>') +
+    '</div><div class="vd-kol">' +
+      vdSektion('Kräver beslut', beslut.length, vdLista(beslut, {}, 'Inga beslut väntar.')) +
+      vdSektion('Väntar på svar', vantar.length, vdLista(vantar, { status: true, tid: null }, 'Ingen är skyldig dig svar.')) +
+      (proj ? vdSektion('Ärenden per projekt', null, '<div class="vd-lista">' + proj + '</div>') : '') +
+    '</div></div>';
+}
+function vdInkorgRader(){
+  const q = vdSok.trim().toLowerCase();
+  let r = vdData.arenden.slice();
+  if(!q && !vdProjekt && vdFilter === 'alla') r = r.filter(x => vdArIdag(x.senaste_tid));
+  if(vdFilter !== 'alla') r = r.filter(x => x.status === vdFilter);
+  if(vdProjekt) r = r.filter(x => x.projekt === vdProjekt);
+  if(q) r = r.filter(x => [x.motpart_namn, x.motpart_adress, x.amne, x.projekt, x.sammanfattning, x.utkast].join(' ').toLowerCase().includes(q));
+  return r.sort((a, b) => (a.senaste_tid < b.senaste_tid ? 1 : -1));
+}
+function vdInkorgLista(){
+  const r = vdInkorgRader();
+  const rubrik = vdProjekt ? vdProjekt : (vdFilter === 'alla' && !vdSok.trim() ? 'Dagens mejl' : 'Träffar');
+  return '<div class="vd-sektion-huvud"><div class="vd-h2" role="heading" aria-level="2">' + escapeHtml(rubrik) + ' <small>' + r.length + '</small></div></div>' + vdLista(r, { status: true }, 'Inga mejl matchar.');
+}
+function vdVyInkorg(){
+  const f = [['alla', 'Alla'], ['godkanna', 'Att godkänna'], ['beslut', 'Kräver beslut'], ['vantar', 'Väntar på svar'], ['besvarat', 'Besvarade av dig'], ['info', 'För information']];
+  return '<div class="vd-verktyg">' +
+      '<input class="vd-sok" id="vdSokFalt" type="search" placeholder="Sök avsändare, innehåll eller projekt" value="' + escapeHtml(vdSok) + '" aria-label="Sök">' +
+      '<select class="vd-val" id="vdProjektVal" aria-label="Projekt"><option value="">Alla projekt</option>' + vdProjektnamn().map(p => '<option' + (vdProjekt === p ? ' selected' : '') + '>' + escapeHtml(p) + '</option>').join('') + '</select>' +
+    '</div>' +
+    '<div class="vd-filter">' + f.map(x => '<button type="button" class="vd-flik' + (vdFilter === x[0] ? ' active' : '') + '" data-vd="filter" data-filter="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<div id="vdInkorgLista">' + vdInkorgLista() + '</div>';
+}
+function vdVyUppfoljning(){
+  const p = vdMed('pausad'), v = vdMed('vantar').sort((a, b) => vdDagar(b.senaste_ut) - vdDagar(a.senaste_ut));
+  return '<div class="vd-kolumner"><div class="vd-kol">' + vdSektion('Väntar på svar', v.length, vdLista(v, { status: true }, 'Ingen är skyldig dig svar.')) + '</div>' +
+    '<div class="vd-kol">' + vdSektion('Pausade utkast', p.length, vdLista(p, {}, 'Inga pausade utkast.')) + '</div></div>';
+}
+function vdVyHistorik(){
+  const logg = vdData.logg.map(l => { const a = vdData.arenden.find(x => x.trad_id === l.trad_id); return a ? { a, l } : null; }).filter(Boolean);
+  const loggHtml = logg.length ? logg.map(p => vdRad(p.a, { tid: p.l.tid, text: p.l.vad })).join('') : '<div class="vd-tom">Inget avslutat än.</div>';
+  const besv = vdMed('besvarat');
+  const regler = vdData.minne.filter(m => m.typ === 'regel'), antalRatt = vdData.minne.filter(m => m.typ === 'rattning').length;
+  const reglerHtml = '<div class="vd-lista">' + regler.map(r => '<div class="vd-uppgift"><div class="vd-rad-kropp"><div class="vd-uppgift-text">' + escapeHtml(r.text || '') + '</div></div><button type="button" class="vd-x" data-vd="taBortRegel" data-id="' + escapeHtml(r.id) + '" aria-label="Ta bort regeln">' + vdSvg('stang') + '</button></div>').join('') +
+    '<div class="vd-uppgift vd-regelny"><input class="vd-sok" id="vdRegelFalt" maxlength="500" placeholder="Ny regel, till exempel: Svara kort till banken" aria-label="Ny regel" value="' + escapeHtml(vdRegelText) + '"><button type="button" class="vd-knapp" data-vd="nyRegel">Lägg till</button></div></div>' +
+    (antalRatt ? '<div class="vd-liten" style="margin-top:8px;">Lärt av ' + antalRatt + ' svar som du ändrat.</div>' : '');
+  return '<div class="vd-kolumner"><div class="vd-kol">' + vdSektion('Avslutat', logg.length, '<div class="vd-lista">' + loggHtml + '</div>') + '</div>' +
+    '<div class="vd-kol">' + vdSektion('Besvarade av dig i Outlook', besv.length, vdLista(besv, { status: true }, 'Inga än.')) +
+    vdSektion('Så vill jag ha det', regler.length, reglerHtml) +
+    (vdKonto && vdKonto.kopplad ? '<div class="vd-liten">Outlook: ' + escapeHtml(vdKonto.outlook_adress || '') + ' <button type="button" class="vd-lank" data-vd="kopplaFran">Koppla från</button></div>' : '') +
+    '</div></div>';
+}
+function vdRitaBotten(){
+  const n = vdData ? vdAntalAtt() : 0;
+  document.getElementById('vdBotten').innerHTML =
+    VD_VYER.map(v => '<button type="button" class="' + (vdVy === v[0] ? 'active' : '') + '" data-vd="vy" data-vy="' + v[0] + '"' + (vdVy === v[0] ? ' aria-current="page"' : '') + '>' + vdSvg(v[2]) + v[1] + (v[0] === 'idag' && n ? '<span class="vd-antal">' + n + '</span>' : '') + '</button>').join('') +
+    '<button type="button" data-vd="meny">' + vdSvg('meny') + 'Meny</button>';
+}
+function vdRitaVy(){
+  const el = document.getElementById('assistentScreen'); if(!el) return;
+  const vy = { idag: vdVyIdag, inkorg: vdVyInkorg, uppfoljning: vdVyUppfoljning, historik: vdVyHistorik }[vdVy] || vdVyIdag;
+  const akt = document.activeElement, isok = akt && (akt.id === 'vdSokFalt' || akt.id === 'vdRegelFalt'), aktId = isok ? akt.id : '', pos = isok ? akt.selectionStart : 0;
+  // Utan lyckad läsning visas inga listor alls. Tomma listor får aldrig se ut som "inga mejl".
+  el.innerHTML = vdTopp() + (vdData ? vy() : (vdLasfel ? '' : '<div class="vd-tom">Läser.</div>'));
+  if(isok){ const f = document.getElementById(aktId); if(f){ f.focus(); try{ f.setSelectionRange(pos, pos); }catch(e){} } }
+  vdRitaBotten();
+  if(typeof nyMenyUppdatera === 'function') nyMenyUppdatera();
+}
+function vdRita(){ vdRitaVy(); vdRitaLager(); }
+
+// ---------- Granskning ----------
+function vdForberettHtml(x){
+  const f = Array.isArray(x.forberett) ? x.forberett : [];
+  if(!f.length) return '';
+  return '<div><span class="vd-etikett">Förberett</span>' + f.map(p =>
+    '<div class="vd-punkt' + (p.varning ? ' varning' : '') + '">' + vdSvg(p.varning ? 'varning' : 'bock') + '<div>' + escapeHtml(p.text || '') + (p.kalla ? '<div class="vd-kalla">' + escapeHtml(p.kalla) + '</div>' : '') + '</div></div>').join('') + '</div>';
+}
+function vdMoteHtml(x){
+  const m = vdMote(x); if(!m) return '';
+  return '<div><span class="vd-etikett">Kallelse</span><dl class="vd-falt"><dt>Rubrik</dt><dd>' + escapeHtml(m.rubrik || '') + '</dd><dt>Tid</dt><dd>' + escapeHtml(vdMoteText(m)) + (m.teams ? ', Teams' : '') + '</dd>' +
+    (m.deltagare && m.deltagare.length ? '<dt>Till</dt><dd>' + escapeHtml(m.deltagare.join(', ')) + '</dd>' : '') + '</dl>' +
+    '<div style="margin-top:8px;"><a class="vd-knapp" href="' + escapeHtml(vdMoteLank(m)) + '" target="_blank" rel="noopener">Öppna kallelsen i Outlook</a></div></div>';
+}
+function vdFaltHtml(x){
+  return '<dl class="vd-falt"><dt>Till</dt><dd>' + escapeHtml(x.till || '') + '</dd>' + (x.kopia ? '<dt>Kopia</dt><dd>' + escapeHtml(x.kopia) + '</dd>' : '') + '<dt>Ämne</dt><dd>' + escapeHtml(x.svarsamne || '') + '</dd></dl>';
+}
+function vdTradHtml(){
+  const t = vdPanel.trad;
+  if(!t) return '<div class="vd-tom">Läser.</div>';
+  if(t.fel) return '<div class="vd-fel">' + escapeHtml(t.fel) + '</div>';
+  if(!t.length) return '<div class="vd-tom">Tråden finns inte kvar.</div>';
+  return t.slice().reverse().map(m => '<div><div class="vd-brevhuvud"><span>' + (m.mapp === 'ut' ? 'Du' : escapeHtml(m.fran_namn || m.fran_adress || '')) + '</span><span>' + escapeHtml(vdTid(m.tidpunkt)) + '</span></div>' +
+    '<div class="vd-brev' + (m.mapp === 'ut' ? ' eget' : '') + '">' + escapeHtml(m.text_innehall || '') + '</div>' +
+    (Array.isArray(m.bilagor) && m.bilagor.length ? '<div class="vd-liten" style="margin-top:4px;">Bilagor: ' + escapeHtml(m.bilagor.join(', ')) + '</div>' : '') + '</div>').join('');
+}
+function vdPanelHtml(){
+  const P = vdPanel, x = vdHitta(P.id);
+  if(!x) return '';
+  const taggar = [];
+  if(x.projekt) taggar.push('<button type="button" class="vd-tagg" data-vd="projekt" data-projekt="' + escapeHtml(x.projekt) + '">' + escapeHtml(x.projekt) + '</button>');
+  if(x.bradskande && vdOppen(x)) taggar.push('<span class="vd-tagg vd-t-rod">Brådskande</span>');
+  taggar.push(vdStatusTagg(x));
+  const huvud = '<div class="vd-panel-huvud"><button type="button" class="vd-stang" data-vd="stang" aria-label="Stäng">' + vdSvg('stang') + '</button>' +
+    '<div class="vd-panel-titel"><div class="vd-liten">' + escapeHtml(x.motpart_namn || x.motpart_adress || '') + ' · ' + escapeHtml(vdTid(x.senaste_tid)) + '</div>' +
+    '<div class="vd-h3" id="vdPanelTitel" role="heading" aria-level="2">' + escapeHtml(x.amne || '') + '</div><div class="vd-taggar">' + taggar.join('') + '</div></div></div>';
+  const forsta = x.status === 'beslut' ? 'Beslut' : (x.status === 'godkanna' || x.status === 'pausad') ? 'Förslag' : 'Sammanfattning';
+  const vaxla = '<div class="vd-vaxla" role="tablist"><button type="button" role="tab" aria-selected="' + (P.flik !== 'trad') + '" class="' + (P.flik !== 'trad' ? 'active' : '') + '" data-vd="flik" data-flik="forslag">' + forsta + '</button>' +
+    '<button type="button" role="tab" aria-selected="' + (P.flik === 'trad') + '" class="' + (P.flik === 'trad' ? 'active' : '') + '" data-vd="flik" data-flik="trad">Mejlen</button></div>';
+  const samman = '<div><span class="vd-etikett">Sammanfattning</span><div>' + escapeHtml(x.sammanfattning || '') + '</div></div>';
+  const outlook = /^https:\/\//.test(x.webblank || '') ? '<a class="vd-knapp" href="' + escapeHtml(x.webblank) + '" target="_blank" rel="noopener">Öppna i Outlook</a>' : '';
+  let kropp = '', fot = '';
+  if(x.status === 'godkanna' || x.status === 'pausad'){
+    const valt = x.beslut && x.beslut.valt ? (x.beslut.alternativ || []).find(a => a.id === x.beslut.valt) : null;
+    kropp = (valt ? '<div class="vd-beslutsrad"><span>Ditt beslut: <b>' + escapeHtml(valt.rubrik) + '</b></span><button type="button" class="vd-knapp" data-vd="andraBeslut">Ändra</button></div>' : '') +
+      samman + vdForberettHtml(x) + vdMoteHtml(x) + vdFaltHtml(x) +
+      '<div><label class="vd-etikett" for="vdSvarstext">Svar</label><textarea class="vd-text" id="vdSvarstext">' + escapeHtml(P.text != null ? P.text : (x.utkast || '')) + '</textarea></div>';
+    fot = '<button type="button" class="vd-knapp primar" data-vd="kopiera">Kopiera svaret</button>' + outlook +
+      (x.status === 'godkanna' ? '<button type="button" class="vd-knapp" data-vd="avvakta">Avvakta</button>' : '') +
+      '<button type="button" class="vd-knapp" data-vd="spara">Spara</button><button type="button" class="vd-knapp tyst" data-vd="avsluta">Avsluta</button>';
+  } else if(x.status === 'beslut'){
+    const b = x.beslut || { fraga: '', alternativ: [] };
+    kropp = (x.frist ? '<div class="vd-frist">' + vdSvg('klocka') + escapeHtml(x.frist) + '</div>' : '') + samman + vdForberettHtml(x) +
+      '<div><span class="vd-etikett">' + escapeHtml(b.fraga || 'Välj') + '</span><div class="vd-alternativ">' +
+      (b.alternativ || []).map(a => '<button type="button" class="vd-alt" data-vd="valjAlt" data-alt="' + escapeHtml(a.id) + '"><b>' + escapeHtml(a.rubrik) + '</b><span>' + escapeHtml(a.konsekvens) + '</span></button>').join('') + '</div></div>';
+    fot = '<button type="button" class="vd-knapp" data-vd="stang">Bestäm senare</button>' + outlook;
+  } else if(x.status === 'vantar'){
+    kropp = '<div>Skickat ' + escapeHtml(vdTid(x.senaste_ut)) + '. ' + vdDagar(x.senaste_ut) + ' dagar utan svar.</div>' + samman + vdMoteHtml(x);
+    fot = outlook + '<button type="button" class="vd-knapp tyst" data-vd="avsluta">Sluta bevaka</button>';
+  } else if(x.status === 'info'){
+    kropp = samman + vdForberettHtml(x);
+    fot = '<button type="button" class="vd-knapp primar" data-vd="avsluta">Klart</button>' + outlook;
+  } else {
+    kropp = samman + vdMoteHtml(x);
+    fot = outlook;
+  }
+  if(P.flik === 'trad') kropp = vdTradHtml();
+  return huvud + '<div class="vd-panel-kropp">' + vaxla + kropp + '</div>' + (fot ? '<div class="vd-panel-fot">' + fot + '</div>' : '');
+}
+function vdRitaLager(){
+  const el = document.getElementById('vdLager'); if(!el) return;
+  if(vdPanel && vdHitta(vdPanel.id)){
+    const rull = el.querySelector('.vd-panel-kropp'); const y = rull ? rull.scrollTop : 0; const samma = el.dataset.panel === vdPanel.id + ':' + vdPanel.flik;
+    el.innerHTML = '<div class="vd-skugga" data-vd="stang"></div><div class="vd-panel" role="dialog" aria-modal="true" aria-labelledby="vdPanelTitel">' + vdPanelHtml() + '</div>';
+    el.dataset.panel = vdPanel.id + ':' + vdPanel.flik;
+    const ny = el.querySelector('.vd-panel-kropp'); if(ny && samma) ny.scrollTop = y;
+  } else if(vdMenyOppen){
+    el.dataset.panel = '';
+    el.innerHTML = '<div class="vd-skugga" data-vd="stangMeny"></div><div class="vd-ark" role="dialog" aria-modal="true" aria-label="Meny">' +
+      NY_MENY.filter(m => !m.vd && (!m.admin || isEkonomiAdmin)).map(m => '<button type="button" class="ny-nav-item" data-vd="menyval" data-id="' + m.id + '">' + nySvg(m.id) + '<span>' + m.label + '</span></button>').join('') + '</div>';
+  } else { vdPanel = null; el.dataset.panel = ''; el.innerHTML = ''; }
+  document.documentElement.style.overflow = (vdPanel || vdMenyOppen) ? 'hidden' : '';
+}
+function vdStangAllt(){ vdPanel = null; vdMenyOppen = false; vdRitaLager(); }
+
+// ---------- Läsa in och läsa Outlook ----------
+function vdAterkalla(){
+  vdBehorig = false; vdData = null; vdKonto = null; nyLagra('vdBehorig', null);
+  const nav = document.getElementById('nyNav');
+  if(nav) nav.querySelectorAll('[data-id="assistent"], [data-grupp="assistent"]').forEach(e => e.remove());
+  if(screen === 'assistent') openPersonal();
+}
+async function vdLadda(){
+  try{
+    const k = await vdApi.konto();
+    if(!k || !k.aktiv){ vdAterkalla(); return false; }
+    vdKonto = k;
+    vdData = await vdApi.allt();
+    vdLasfel = ''; vdLaddatTid = Date.now();
+  }catch(e){
+    vdLasfel = 'Kunde inte läsa mejlen: ' + (e && e.message ? e.message : e);
+  }
+  if(screen === 'assistent'){ if(vdPanel) vdRitaVy(); else vdRita(); }
+  return !vdLasfel;
+}
+async function vdSynka(){
+  if(vdSynkar || !vdKonto || !vdKonto.kopplad) return;
+  vdSynkar = true; vdSynkfel = '';
+  if(screen === 'assistent') vdRitaVy();
+  try{
+    for(let varv = 0; varv < 8; varv++){
+      const r = await vdApi.funktion('synk');
+      await vdLadda();
+      if(!r || !r.kvar) break;
+    }
+  }catch(e){
+    vdSynkfel = 'Kunde inte läsa Outlook: ' + (e && e.message ? e.message : e);
+    await vdLadda();
+  }
+  vdSynkar = false;
+  if(screen === 'assistent') vdRitaVy();
+}
+async function vdOppna(vy){
+  if(!vdBehorig) return openPersonal();
+  vdVy = VD_VYER.some(v => v[0] === vy) ? vy : 'idag';
+  vdPanel = null; vdMenyOppen = false;
+  if(vdVy !== 'inkorg'){ vdFilter = 'alla'; vdProjekt = ''; vdSok = ''; }
+  showScreen('assistent');
+  vdRita();
+  window.scrollTo(0, 0);
+  if(!vdData || Date.now() - vdLaddatTid > 60000){ if(!(await vdLadda())) return; }
+  // Läs Outlook om det var mer än tio minuter sedan.
+  if(vdKonto && vdKonto.kopplad && (!vdKonto.senast_synk || Date.now() - new Date(vdKonto.senast_synk).getTime() > 10 * 60000)) vdSynka();
+}
+// Körs vid start för den som inte redan är känd som behörig. Tyst om tabellen saknas eller raden inte finns.
+async function vdKontroll(){
+  let k = null;
+  try{ k = await vdApi.konto(); }catch(e){ return; }
+  if(!k || !k.aktiv) return;
+  vdBehorig = true; vdKonto = k; nyLagra('vdBehorig', vdCacheId());
+  vdMenyRad();
+  if(screen === 'personal' && nyLayoutPa()) vdOppna('idag');
+}
+function vdMenyRad(){
+  const nav = document.getElementById('nyNav'); if(!nav || nav.querySelector('[data-id="assistent"]')) return;
+  const m = NY_MENY.find(x => x.id === 'assistent');
+  nav.insertAdjacentHTML('afterbegin', nyMenyRadHtml(m));
+  nyMenyUppdatera();
+}
+// Svar från Microsoft efter koppling kommer som ?mejl= i adressen. Läs det och städa adressen.
+function vdUrlBesked(){
+  const q = new URLSearchParams(location.search); const m = q.get('mejl'); if(!m) return;
+  q.delete('mejl');
+  try{ history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); }catch(e){}
+  if(m === 'kopplad') showToast('Outlook är kopplat.');
+  else vdSynkfel = m === 'avbruten' ? 'Kopplingen till Outlook avbröts.' : m === 'nekad' ? 'Du har inte tillgång till assistenten.' : 'Kopplingen till Outlook misslyckades. Försök igen.';
+}
+
+// ---------- Händelser ----------
+function vdTaText(){ const t = document.getElementById('vdSvarstext'); if(t && vdPanel) vdPanel.text = t.value; }
+function vdAktuellText(x){ vdTaText(); return vdPanel && vdPanel.text != null ? vdPanel.text : (x.utkast || ''); }
+async function vdSparaArende(x, andring, loggtext){
+  await vdApi.andra('mejl_arende', x.id, andring);
+  Object.assign(x, andring);
+  if(loggtext){
+    try{ await vdApi.logga(x.trad_id, loggtext); vdData.logg.unshift({ trad_id: x.trad_id, vad: loggtext, tid: new Date().toISOString() }); }
+    catch(e){ showDebugError('Kunde inte skriva i loggen', e); }
+  }
+}
+async function vdLaddaTrad(){
+  const P = vdPanel, x = P && vdHitta(P.id); if(!x) return;
+  try{ const t = await vdApi.trad(x.trad_id); if(vdPanel === P) P.trad = t || []; }
+  catch(e){ if(vdPanel === P) P.trad = { fel: 'Kunde inte läsa mejlen: ' + (e && e.message ? e.message : e) }; }
+  if(vdPanel === P){ vdTaText(); vdRitaLager(); }
+}
+const VD_GOR = {
+  vy(el){ vdOppna(el.dataset.vy); },
+  kort(el){ const f = el.dataset.filter; if(f === 'vantar'){ vdOppna('uppfoljning'); return; } vdFilter = f; vdProjekt = ''; vdSok = ''; vdVy = 'inkorg'; vdRita(); window.scrollTo(0, 0); },
+  projekt(el){ vdPanel = null; vdVy = 'inkorg'; vdFilter = 'alla'; vdSok = ''; vdProjekt = el.dataset.projekt; vdRita(); window.scrollTo(0, 0); },
+  filter(el){ vdFilter = el.dataset.filter; vdRitaVy(); },
+  oppna(el){ if(!vdHitta(el.dataset.id)) return; vdPanel = { id: el.dataset.id, flik: 'forslag', text: null, trad: null }; vdRitaLager(); const s = document.querySelector('.vd-stang'); if(s) s.focus(); },
+  stang(){ vdPanel = null; vdRita(); },
+  meny(){ vdMenyOppen = true; vdRitaLager(); },
+  stangMeny(){ vdMenyOppen = false; vdRitaLager(); },
+  menyval(el){ vdMenyOppen = false; vdRitaLager(); nyMenyKlick(el.dataset.id, null); },
+  flik(el){ vdTaText(); vdPanel.flik = el.dataset.flik; vdRitaLager(); if(vdPanel.flik === 'trad' && !vdPanel.trad) vdLaddaTrad(); },
+  synk(){ if(vdKonto && vdKonto.kopplad) vdSynka(); },
+  async koppla(){ const r = await vdApi.funktion('start'); if(r && r.url) location.href = r.url; },
+  async kopplaFran(){
+    if(!confirm('Koppla från Outlook? Assistenten slutar läsa dina mejl. Det som redan är inläst ligger kvar.')) return;
+    await vdApi.funktion('koppla-fran'); vdKonto.kopplad = false; vdRita(); showToast('Outlook är frånkopplat.');
+  },
+  async spara(){ const x = vdHitta(vdPanel.id); await vdSparaArende(x, { utkast: vdAktuellText(x) }); showToast('Sparat.'); },
+  async avvakta(){ const x = vdHitta(vdPanel.id); await vdSparaArende(x, { status: 'pausad', utkast: vdAktuellText(x) }); vdPanel = null; vdRita(); showToast('Pausat. Du hittar det under Uppföljning.'); },
+  async kopiera(){
+    const x = vdHitta(vdPanel.id), text = vdAktuellText(x);
+    const lucka = /\[[^\]\n]{2,30}\]/.exec(text);
+    if(lucka){ showToast('Fyll i ' + lucka[0] + ' först.'); return; }
+    if(text !== (x.utkast || '')) await vdSparaArende(x, { utkast: text });
+    showToast((await vdKopiera(text)) ? 'Kopierat.' : 'Kunde inte kopiera. Markera texten själv.');
+  },
+  async avsluta(){
+    const x = vdHitta(vdPanel.id);
+    const vad = x.status === 'info' ? 'Läst och avslutat.' : x.status === 'vantar' ? 'Slutat bevaka.' : 'Avslutat utan svar från appen.';
+    await vdSparaArende(x, { status: 'klar', klar_text: 'Avslutad', klar_tid: new Date().toISOString() }, vad);
+    vdPanel = null; vdRita();
+  },
+  async valjAlt(el){
+    const x = vdHitta(vdPanel.id); const a = (x.beslut.alternativ || []).find(v => v.id === el.dataset.alt); if(!a) return;
+    await vdSparaArende(x, { status: 'godkanna', utkast: a.utkast || '', beslut: Object.assign({}, x.beslut, { valt: a.id }) });
+    vdPanel.text = null; vdRita(); showToast('Utkast skapat. Inget är skickat.');
+  },
+  async andraBeslut(){
+    const x = vdHitta(vdPanel.id);
+    await vdSparaArende(x, { status: 'beslut', utkast: '', beslut: Object.assign({}, x.beslut, { valt: null }) });
+    vdPanel.text = null; vdRita();
+  },
+  async nyRegel(){
+    const f = document.getElementById('vdRegelFalt'); const text = (f ? f.value : vdRegelText).replace(/\s+/g, ' ').trim();
+    if(!text) return;
+    const r = await vdApi.nyRegel(text.slice(0, 500));
+    vdData.minne.push(r); vdRegelText = ''; vdRitaVy();
+    const ny = document.getElementById('vdRegelFalt'); if(ny) ny.focus();
+  },
+  async taBortRegel(el){
+    await vdApi.taBortMinne(el.dataset.id);
+    vdData.minne = vdData.minne.filter(m => m.id !== el.dataset.id); vdRitaVy();
+  },
+  async uppgift(el){
+    const u = vdData.uppgifter.find(v => v.id === el.dataset.id); if(!u) return;
+    const andring = { klar: !u.klar, klar_tid: !u.klar ? new Date().toISOString() : null };
+    await vdApi.andra('mejl_uppgift', u.id, andring); Object.assign(u, andring); vdRitaVy();
+  }
+};
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-vd]');
+  if(!el || el.disabled || !VD_GOR[el.dataset.vd]) return;
+  if(!el.closest('#assistentScreen, #vdLager, #vdBotten')) return;
+  try{ await VD_GOR[el.dataset.vd](el); }
+  catch(err){ showDebugError('Assistenten', err); }
+});
+document.addEventListener('keydown', e => {
+  if(screen !== 'assistent') return;
+  if(e.key === 'Escape'){ if(vdPanel){ vdPanel = null; vdRita(); } else if(vdMenyOppen){ vdMenyOppen = false; vdRitaLager(); } return; }
+  if((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.vd-rad')){ e.preventDefault(); e.target.click(); }
+  if(e.key === 'Enter' && e.target.id === 'vdRegelFalt'){ e.preventDefault(); const b = document.querySelector('[data-vd="nyRegel"]'); if(b) b.click(); }
+});
+document.addEventListener('input', e => {
+  if(e.target.id === 'vdSokFalt'){ vdSok = e.target.value; const l = document.getElementById('vdInkorgLista'); if(l) l.innerHTML = vdInkorgLista(); }
+  if(e.target.id === 'vdSvarstext' && vdPanel) vdPanel.text = e.target.value;
+  if(e.target.id === 'vdRegelFalt') vdRegelText = e.target.value;
+});
+document.addEventListener('change', e => {
+  if(e.target.id === 'vdProjektVal'){ vdProjekt = e.target.value; vdRitaVy(); }
+});
 
 async function startApp(){
   // Ägare i Prosavio (portal_users) ser bara ägarportalen.

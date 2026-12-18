@@ -420,6 +420,8 @@
   }
 
   window.DB = {
+    // Den inloggade klienten. Används av assistenten, som bara får läsa den inloggades egna rader.
+    getClient: () => sb,
     isAuthenticated,
     signIn,
     getCurrentUserInfo,

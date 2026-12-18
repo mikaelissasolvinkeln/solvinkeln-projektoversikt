@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
-<meta name="app-build" content="20261215153014">
+<meta name="app-build" content="20261218220442">
 <title>Projektöversikt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -548,6 +548,141 @@
     .ny-user{ display:none; }
   }
   @media print{ body.ny-layout .ny-top, body.ny-layout .ny-side{ display:none !important; } body.ny-layout .wrap{ margin:0; padding:0; } }
+  /* ---------- VD-assistent för mejl (body.vd-pa när vyn visas) ---------- */
+  #assistentScreen{ container-type:inline-size; max-width:1180px; font:400 14px/1.5 'Inter', sans-serif; color:var(--ink); }
+  .vd-ik{ width:18px; height:18px; flex:0 0 18px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .vd-topp{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  .vd-datum{ font-size:12.5px; color:var(--ink-soft); }
+  .vd-h1{ margin:2px 0 0; font:600 26px/1.2 'Fraunces', serif; letter-spacing:-0.2px; }
+  .vd-synk{ font:400 12.5px 'Inter', sans-serif; color:var(--ink-soft); display:flex; align-items:center; gap:7px; border:0; background:none; padding:4px 0; cursor:pointer; }
+  .vd-synk:hover{ color:var(--ink); }
+  .vd-synk i{ width:7px; height:7px; border-radius:50%; background:var(--good); display:block; }
+  .vd-synk.av i{ background:var(--line); }
+  .vd-synk.pagar i{ background:var(--amber); animation:pulse 1.2s infinite; }
+  .vd-fel{ background:#F5E1DF; color:var(--danger); border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:13.5px; overflow-wrap:anywhere; }
+  .vd-koppla{ background:#fff; border:1px solid var(--line-soft); border-radius:12px; padding:18px; margin-bottom:22px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+  .vd-kortrad{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+  .vd-kort{ display:flex; align-items:center; gap:12px; text-align:left; background:#fff; border:1px solid var(--line-soft); border-radius:12px; padding:14px; min-width:0; cursor:pointer; font:inherit; color:inherit; }
+  .vd-kort:hover{ border-color:var(--line); }
+  .vd-kort b{ flex:0 0 46px; height:46px; border-radius:10px; display:grid; place-items:center; font:600 21px 'Inter', sans-serif; font-variant-numeric:tabular-nums; }
+  .vd-kort span{ font-weight:600; font-size:13.5px; line-height:1.25; }
+  .vd-k-mejl b{ background:var(--blue-soft); color:var(--blue); }
+  .vd-k-godk b{ background:#E1ECE4; color:var(--good); }
+  .vd-k-beslut b{ background:#F5E1DF; color:var(--danger); }
+  .vd-k-vantar b{ background:var(--amber-soft); color:var(--amber); }
+  .vd-kolumner{ display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:22px; align-items:start; }
+  .vd-kol{ display:flex; flex-direction:column; gap:22px; min-width:0; }
+  .vd-sektion-huvud{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; min-height:30px; }
+  .vd-h2{ margin:0; font:600 15px 'Inter', sans-serif; display:flex; align-items:center; gap:8px; }
+  .vd-h2 small{ font:500 12.5px 'Inter', sans-serif; color:var(--ink-soft); }
+  .vd-lista{ background:#fff; border:1px solid var(--line-soft); border-radius:12px; overflow:hidden; }
+  .vd-rad{ display:flex; gap:12px; padding:13px 16px; border-top:1px solid var(--line-soft); cursor:pointer; }
+  .vd-rad:first-child{ border-top:0; }
+  .vd-rad:hover{ background:var(--paper); }
+  .vd-rad-kropp{ flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .vd-rad-huvud{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+  .vd-fran{ font-weight:600; font-size:13.5px; min-width:0; overflow-wrap:anywhere; }
+  .vd-tid{ font:400 12px 'JetBrains Mono', monospace; color:var(--ink-soft); white-space:nowrap; }
+  .vd-amne{ font-size:14px; overflow-wrap:anywhere; }
+  .vd-liten{ font-size:13px; color:var(--ink-soft); overflow-wrap:anywhere; }
+  .vd-taggar{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  .vd-tagg{ font:500 11.5px 'Inter', sans-serif; border-radius:999px; padding:2px 9px; background:var(--blue-soft); color:var(--blue); white-space:nowrap; border:0; }
+  button.vd-tagg{ cursor:pointer; }
+  button.vd-tagg:hover{ background:var(--line); }
+  .vd-t-linje{ background:none; box-shadow:inset 0 0 0 1px var(--line-soft); color:var(--ink-soft); }
+  .vd-t-rod{ background:#F5E1DF; color:var(--danger); }
+  .vd-t-gron{ background:#E1ECE4; color:var(--good); }
+  .vd-t-gul{ background:var(--amber-soft); color:var(--amber); }
+  .vd-tom{ padding:18px 16px; color:var(--ink-soft); font-size:13px; }
+  .vd-uppgift{ display:flex; gap:12px; padding:12px 16px; border-top:1px solid var(--line-soft); align-items:flex-start; }
+  .vd-uppgift:first-child{ border-top:0; }
+  .vd-bock{ flex:0 0 20px; width:20px; height:20px; margin-top:1px; border:1.5px solid var(--line); border-radius:50%; background:#fff; display:grid; place-items:center; padding:0; color:#fff; cursor:pointer; }
+  .vd-bock svg{ width:12px; height:12px; flex-basis:12px; stroke-width:2.8; opacity:0; }
+  .vd-uppgift.klar .vd-bock{ background:var(--good); border-color:var(--good); }
+  .vd-uppgift.klar .vd-bock svg{ opacity:1; }
+  .vd-uppgift.klar .vd-uppgift-text{ text-decoration:line-through; color:var(--ink-soft); }
+  .vd-x{ flex:0 0 24px; width:24px; height:24px; border:0; background:none; padding:0; display:grid; place-items:center; color:var(--ink-soft); border-radius:6px; cursor:pointer; }
+  .vd-x:hover{ color:var(--danger); background:var(--paper); }
+  .vd-x svg{ width:14px; height:14px; flex-basis:14px; }
+  .vd-regelny{ align-items:center; flex-wrap:wrap; }
+  .vd-lank{ border:0; background:none; padding:0; color:var(--ink-soft); font:400 12.5px 'Inter', sans-serif; text-decoration:underline; text-underline-offset:2px; text-align:left; cursor:pointer; }
+  .vd-lank:hover{ color:var(--ink); }
+  .vd-projektrad{ display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:12px 16px; border:0; border-top:1px solid var(--line-soft); background:none; text-align:left; font:500 14px 'Inter', sans-serif; color:var(--ink); cursor:pointer; }
+  .vd-projektrad:first-child{ border-top:0; }
+  .vd-projektrad:hover{ background:var(--paper); }
+  .vd-projektrad span{ color:var(--ink-soft); font-weight:400; font-size:13px; }
+  .vd-knapp{ border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 14px; font:600 13.5px 'Inter', sans-serif; color:var(--ink); white-space:nowrap; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+  .vd-knapp:hover{ background:var(--paper); }
+  .vd-knapp.primar{ background:var(--ink); border-color:var(--ink); color:#fff; }
+  .vd-knapp.primar:hover{ background:var(--blue); }
+  .vd-knapp.tyst{ border-color:transparent; background:none; color:var(--ink-soft); }
+  .vd-knapp.tyst:hover{ color:var(--ink); background:var(--paper); }
+  .vd-verktyg{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .vd-sok{ flex:1 1 240px; min-width:0; border:1px solid var(--line); border-radius:8px; padding:9px 12px; font:400 14px 'Inter', sans-serif; background:#fff; color:var(--ink); }
+  .vd-val{ border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:500 13.5px 'Inter', sans-serif; background:#fff; color:var(--ink); max-width:100%; }
+  .vd-filter{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .vd-flik{ border:1px solid var(--line-soft); background:#fff; border-radius:999px; padding:6px 14px; font:500 13px 'Inter', sans-serif; color:var(--ink); cursor:pointer; }
+  .vd-flik.active{ background:var(--ink); border-color:var(--ink); color:#fff; }
+  .vd-skugga{ position:fixed; inset:0; background:rgba(34,25,15,.32); z-index:80; }
+  .vd-panel{ position:fixed; top:0; right:0; bottom:0; width:min(640px, 100%); background:#fff; z-index:90; display:flex; flex-direction:column; box-shadow:-12px 0 40px rgba(34,25,15,.14); font:400 14px/1.5 'Inter', sans-serif; color:var(--ink); }
+  .vd-panel-huvud{ display:flex; gap:12px; align-items:flex-start; padding:16px 20px 12px; border-bottom:1px solid var(--line-soft); }
+  .vd-stang{ flex:0 0 34px; width:34px; height:34px; border-radius:8px; border:1px solid var(--line-soft); background:#fff; display:grid; place-items:center; padding:0; cursor:pointer; color:var(--ink); }
+  .vd-stang:hover{ background:var(--paper); }
+  .vd-panel-titel{ flex:1; min-width:0; }
+  .vd-h3{ margin:2px 0 0; font:600 19px/1.25 'Fraunces', serif; overflow-wrap:anywhere; }
+  .vd-panel-kropp{ flex:1; overflow-y:auto; padding:16px 20px 24px; display:flex; flex-direction:column; gap:16px; }
+  .vd-panel-fot{ display:flex; gap:8px; flex-wrap:wrap; padding:12px 20px; border-top:1px solid var(--line-soft); background:#fff; }
+  .vd-panel-fot .primar{ flex:1 1 auto; }
+  .vd-vaxla{ display:inline-flex; border:1px solid var(--line-soft); border-radius:8px; padding:3px; background:var(--paper); align-self:flex-start; }
+  .vd-vaxla button{ border:0; background:none; border-radius:6px; padding:6px 14px; font:500 13px 'Inter', sans-serif; color:var(--ink-soft); cursor:pointer; }
+  .vd-vaxla button.active{ background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(34,25,15,.12); }
+  .vd-etikett{ font-size:11.5px; font-weight:600; letter-spacing:.4px; text-transform:uppercase; color:var(--ink-soft); margin-bottom:6px; display:block; }
+  .vd-punkt{ display:flex; gap:10px; padding:7px 0; }
+  .vd-punkt > svg{ margin-top:2px; color:var(--good); }
+  .vd-punkt.varning > svg{ color:var(--danger); }
+  .vd-punkt div{ min-width:0; flex:1; overflow-wrap:anywhere; }
+  .vd-kalla{ font-size:12.5px; color:var(--ink-soft); }
+  .vd-falt{ display:grid; grid-template-columns:64px minmax(0,1fr); gap:4px 10px; font-size:13.5px; border:1px solid var(--line-soft); border-radius:8px; padding:10px 12px; background:var(--paper); margin:0; }
+  .vd-falt dt{ color:var(--ink-soft); }
+  .vd-falt dd{ margin:0; overflow-wrap:anywhere; }
+  .vd-text{ width:100%; box-sizing:border-box; min-height:220px; border:1px solid var(--line); border-radius:8px; padding:12px 14px; font:400 15px/1.6 'Inter', sans-serif; color:var(--ink); background:#fff; resize:vertical; }
+  .vd-brev{ white-space:pre-wrap; border:1px solid var(--line-soft); border-radius:8px; padding:12px 14px; font-size:15px; line-height:1.6; background:var(--paper); overflow-wrap:anywhere; }
+  .vd-brev.eget{ background:#fff; }
+  .vd-brevhuvud{ display:flex; justify-content:space-between; gap:10px; font-size:12.5px; color:var(--ink-soft); margin:0 0 4px; }
+  .vd-alternativ{ display:flex; flex-direction:column; gap:8px; }
+  .vd-alt{ display:block; width:100%; text-align:left; border:1px solid var(--line); border-radius:10px; background:#fff; padding:12px 14px; cursor:pointer; font:inherit; color:inherit; }
+  .vd-alt:hover{ border-color:var(--ink); }
+  .vd-alt b{ display:block; font-size:14.5px; }
+  .vd-alt span{ display:block; font-size:13px; color:var(--ink-soft); margin-top:2px; }
+  .vd-frist{ display:flex; align-items:center; gap:8px; font-weight:600; color:var(--danger); }
+  .vd-beslutsrad{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13.5px; }
+  .vd-botten{ display:none; position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line-soft); z-index:60; padding-bottom:env(safe-area-inset-bottom, 0px); }
+  .vd-botten button{ flex:1 1 0; min-width:0; border:0; background:none; padding:8px 2px 7px; display:flex; flex-direction:column; align-items:center; gap:3px; font:500 10.5px 'Inter', sans-serif; color:var(--ink-soft); position:relative; cursor:pointer; }
+  .vd-botten button.active{ color:var(--ink); font-weight:600; }
+  .vd-botten button.active svg{ color:var(--amber); }
+  .vd-antal{ font:600 11px 'Inter', sans-serif; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--amber-soft); color:var(--amber); display:inline-grid; place-items:center; font-variant-numeric:tabular-nums; box-sizing:border-box; }
+  .vd-botten .vd-antal{ position:absolute; top:3px; left:calc(50% + 6px); }
+  .vd-ark{ position:fixed; left:0; right:0; bottom:0; z-index:90; background:#fff; border-radius:16px 16px 0 0; padding:10px 0 18px; max-height:80%; overflow-y:auto; }
+  .vd-ark .ny-nav-item span{ display:inline !important; }
+  .vd-ark .ny-nav-item{ justify-content:flex-start !important; padding:11px 20px !important; }
+  @container (max-width:820px){ .vd-kolumner{ grid-template-columns:minmax(0,1fr); } }
+  @container (max-width:560px){
+    .vd-kortrad{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+    .vd-kort{ padding:11px; gap:10px; }
+    .vd-kort b{ flex-basis:40px; height:40px; font-size:19px; }
+    .vd-kort span{ font-size:13px; }
+  }
+  @media (max-width:700px){
+    body.ny-layout.vd-pa .ny-side, body.ny-layout.vd-pa .wrap > .ny-underflikar{ display:none; }
+    body.ny-layout.vd-pa .wrap{ margin-left:0; padding:72px 16px 96px; }
+    body.ny-layout.vd-pa .vd-botten{ display:flex; }
+    .vd-h1{ font-size:23px; }
+    .vd-panel{ width:100%; box-shadow:none; }
+    .vd-panel-huvud, .vd-panel-kropp, .vd-panel-fot{ padding-left:16px; padding-right:16px; }
+    .vd-panel-fot{ padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .vd-text, .vd-sok, .vd-val{ font-size:16px; }
+    .vd-regelny .vd-sok{ flex-basis:100%; }
+  }
   /* ---------- Marknadsföring ---------- */
   body.ny-layout .mk-gammal{ display:none !important; }
   .mk-topp{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 16px; }
@@ -1421,6 +1556,7 @@
     <button id="goToEkonomiBtn" style="display:none;">Ekonomi</button>
   </div>
 
+  <div id="assistentScreen" style="display:none;"></div>
   <div id="personalScreen" style="display:none;">
     <h1 id="personalGreeting" style="margin-bottom:2px;">Hej!</h1>
     <p class="sub" style="margin-bottom:20px;">Din personliga sida.</p>
@@ -3215,6 +3351,8 @@
   </div>
 </div>
 
+<nav class="vd-botten" id="vdBotten" aria-label="Assistent"></nav>
+<div id="vdLager"></div>
 <div id="toast" class="toast"></div>
 
 
@@ -3226,7 +3364,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
-<script src="db.js?v=20261215153014"></script>
-<script src="app.js?v=20261215153014"></script>
+<script src="db.js?v=20261218220442"></script>
+<script src="app.js?v=20261218220442"></script>
 </body>
 </html>
